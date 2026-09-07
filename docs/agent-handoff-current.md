@@ -286,3 +286,15 @@ Fresh 2026-09-03 evidence:
 - final report: `docs\roadmap-2026-09\09-final-verification.md`.
 
 Release signing is the only build blocker: `scripts\build-release.ps1` reaches `verifyClosedBetaSigning` and correctly reports missing `HANGUL_IME_KEYSTORE`, `HANGUL_IME_KEYSTORE_PASSWORD`, `HANGUL_IME_KEY_ALIAS`, `HANGUL_IME_KEY_PASSWORD`. Real Windows Remote receiver delivery, final developer/contact metadata, and physical-device/TalkBack breadth remain external/manual gates rather than unfinished repository work.
+
+## Post-roadmap input latency optimization - 2026-09-07
+
+- Baseline `96695ea` already removed the persistent runtime-state chrome, made transparent overlay opt-in by default, gated debug probe logging, cached styled typefaces, and moved primary text dispatch ahead of learning bookkeeping.
+- This follow-up keeps ordinary touch output ahead of haptic/accessibility feedback so the InputConnection receives the key before secondary feedback work.
+- Gesture thresholds and axis-dominance values are now computed once at pointer-down and reused through MOVE/release instead of recalculating policy and correction-state inputs for every motion sample.
+- Beginner preview overlay work on ACTION_MOVE is coalesced with `postOnAnimation`, limiting text measurement/layout/listener dispatch to at most once per display frame while gesture recognition remains per-event.
+- Built-in decorative glyph drawing reuses the existing scratch `Path`; per-frame local Path allocations were removed from the keyboard draw path.
+- Regression coverage in `ProductionReadinessConfigTest` locks the hot-path ordering, threshold cache, frame-coalesced preview update, and scratch Path behavior.
+- Latest emulator Dingul smoke PASS: 16/16 actions, `captures\dingul-typing-20260907-091102`.
+- `scripts\check.ps1` PASS after the final changes: theme validation 0 warnings, full debug unit-test suite, lint, and debug assemble all pass.
+- `gfxinfo` was captured under `captures\dingul-typing-20260907-084955`; package-wide emulator jank mixes MainActivity and InputMethod rendering, so it is retained as diagnostic evidence rather than treated as a physical-device latency benchmark.

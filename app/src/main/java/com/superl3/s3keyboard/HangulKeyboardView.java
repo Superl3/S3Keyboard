@@ -121,6 +121,11 @@ public final class HangulKeyboardView extends View
     private final KeyboardFeedback feedback = new KeyboardFeedback(this);
     private final RepeatController repeatController = new RepeatController(this, this::emitValue);
     private final boolean previewOnly;
+    private boolean previewPopupUpdateScheduled;
+    private final Runnable previewPopupUpdateRunnable = () -> {
+        previewPopupUpdateScheduled = false;
+        updatePreviewPopup();
+    };
     private boolean typingProbeLoggingEnabled;
 
     private KeyboardSettings settings = KeyboardSettings.defaults();
@@ -483,6 +488,8 @@ public final class HangulKeyboardView extends View
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(previewPopupUpdateRunnable);
+        previewPopupUpdateScheduled = false;
         clearTouchState();
         repeatController.stop();
         feedback.cancelPending();
@@ -942,6 +949,13 @@ public final class HangulKeyboardView extends View
         long nowMs = SystemClock.uptimeMillis();
         fadeReleasedPreviewBubblesNear(keySlot, nowMs);
         pruneReleasedPreviewBubbles(nowMs);
+        GestureKey gestureKey = keySlot.key;
+        int baseThresholdPx = baseGestureThresholdPx(gestureKey);
+        int upThresholdPx = gestureThresholdPxFor(gestureKey, GestureAction.UP);
+        int downThresholdPx = gestureThresholdPxFor(gestureKey, GestureAction.DOWN);
+        int leftThresholdPx = gestureThresholdPxFor(gestureKey, GestureAction.LEFT);
+        int rightThresholdPx = gestureThresholdPxFor(gestureKey, GestureAction.RIGHT);
+        float axisDominanceRatio = axisDominanceRatioFor(gestureKey);
         TouchState state = new TouchState(
                 pointerId,
                 keySlot,
@@ -950,7 +964,13 @@ public final class HangulKeyboardView extends View
                 nextTouchSequence++,
                 previewGestureGeneration,
                 nowMs,
-                !keySlot.contains(event.getX(pointerIndex), event.getY(pointerIndex)));
+                !keySlot.contains(event.getX(pointerIndex), event.getY(pointerIndex)),
+                baseThresholdPx,
+                upThresholdPx,
+                downThresholdPx,
+                leftThresholdPx,
+                rightThresholdPx,
+                axisDominanceRatio);
         rememberDebugTouch(state, GestureAction.TAP, keySlot);
         updatePreviewBubbleForTouch(state, false, nowMs);
         activeTouches.add(state);
@@ -983,7 +1003,7 @@ public final class HangulKeyboardView extends View
             }
         }
         if (handled) {
-            updatePreviewPopup();
+            schedulePreviewPopupUpdate();
             hasDirtyBounds = collectActiveTouchBounds(moveDirtyScratch, hasDirtyBounds);
             invalidateTouchBounds(moveDirtyScratch, hasDirtyBounds);
         }
@@ -999,12 +1019,12 @@ public final class HangulKeyboardView extends View
         GestureAction action = state.gestureState.update(
                 x - state.downX,
                 y - state.downY,
-                baseGestureThresholdPx(state.keySlot.key),
-                gestureThresholdPxFor(state.keySlot.key, GestureAction.UP),
-                gestureThresholdPxFor(state.keySlot.key, GestureAction.DOWN),
-                gestureThresholdPxFor(state.keySlot.key, GestureAction.LEFT),
-                gestureThresholdPxFor(state.keySlot.key, GestureAction.RIGHT),
-                axisDominanceRatioFor(state.keySlot.key));
+                state.baseThresholdPx,
+                state.upThresholdPx,
+                state.downThresholdPx,
+                state.leftThresholdPx,
+                state.rightThresholdPx,
+                state.axisDominanceRatio);
         if (state.gestureState.isLocked() && !wasLocked) {
             state.lockAnimationStartMs = SystemClock.uptimeMillis();
             cancelLongPressTimer(state);
@@ -1068,12 +1088,12 @@ public final class HangulKeyboardView extends View
             GestureAction action = state.gestureState.release(
                     event.getX(pointerIndex) - state.downX,
                     event.getY(pointerIndex) - state.downY,
-                    baseGestureThresholdPx(state.keySlot.key),
-                    gestureThresholdPxFor(state.keySlot.key, GestureAction.UP),
-                    gestureThresholdPxFor(state.keySlot.key, GestureAction.DOWN),
-                    gestureThresholdPxFor(state.keySlot.key, GestureAction.LEFT),
-                    gestureThresholdPxFor(state.keySlot.key, GestureAction.RIGHT),
-                    axisDominanceRatioFor(state.keySlot.key));
+                    state.baseThresholdPx,
+                    state.upThresholdPx,
+                    state.downThresholdPx,
+                    state.leftThresholdPx,
+                    state.rightThresholdPx,
+                    state.axisDominanceRatio);
             ResolvedTouchOutput output = resolveReleaseOutput(
                     state,
                     event.getX(pointerIndex),
@@ -1082,16 +1102,16 @@ public final class HangulKeyboardView extends View
             state.activeAction = output.action;
             rememberDebugTouch(state, output.action, output.keySlot);
             rememberDebugCandidate(output);
-            if (output.action == GestureAction.TAP) {
-                feedbackForKey(output.keySlot.key, output.action);
-                performClick();
-            }
             queueTouchOutput(
                     state,
                     output,
                     output.keySlot.key.valueFor(output.action),
                     event.getX(pointerIndex),
                     event.getY(pointerIndex));
+            if (output.action == GestureAction.TAP) {
+                feedbackForKey(output.keySlot.key, output.action);
+                performClick();
+            }
         }
         removeTouchState(state, true);
         flushPendingTouchOutputs();
@@ -1220,12 +1240,12 @@ public final class HangulKeyboardView extends View
         state.oneFinger.markCommitted(keySlot, action);
         state.activeAction = action == null ? GestureAction.TAP : action;
         rememberDebugTouch(state, state.activeAction, keySlot);
-        if (haptic) {
-            feedback.longPress();
-        }
         emitValue(value);
         if (!activeTouches.contains(state)) {
             return;
+        }
+        if (haptic) {
+            feedback.longPress();
         }
         startOneFingerRepeatIfNeeded(state, keySlot, value);
         updatePreviewPopup();
@@ -2632,7 +2652,7 @@ public final class HangulKeyboardView extends View
             canvas.drawCircle(cx, cy, radius * 1.45f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_DIAMOND.equals(glyphId)) {
             modifierIconPaint.setStyle(Paint.Style.FILL);
-            Path path = new Path();
+            Path path = resetIconPath();
             float size = radius * 2.45f;
             path.moveTo(cx, cy - size);
             path.lineTo(cx + size, cy);
@@ -2670,19 +2690,19 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx, cy - radius * 2.5f, cx, cy + radius * 2.5f);
             drawPointLine(canvas, cx - radius * 1.7f, cy, cx + radius * 1.7f, cy);
         } else if (DecorativeGlyphCatalog.GLYPH_CHEVRON_UP.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.1f, cy + radius * 1.15f);
             path.lineTo(cx, cy - radius * 1.35f);
             path.lineTo(cx + radius * 2.1f, cy + radius * 1.15f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_CHEVRON_LEFT.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx + radius * 1.35f, cy - radius * 2.1f);
             path.lineTo(cx - radius * 1.15f, cy);
             path.lineTo(cx + radius * 1.35f, cy + radius * 2.1f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_CHEVRON_RIGHT.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 1.35f, cy - radius * 2.1f);
             path.lineTo(cx + radius * 1.15f, cy);
             path.lineTo(cx - radius * 1.35f, cy + radius * 2.1f);
@@ -2710,7 +2730,7 @@ public final class HangulKeyboardView extends View
             modifierIconPaint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx, cy, radius * 0.55f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_BOOKMARK_DOT.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 1.65f, cy - radius * 2.2f);
             path.lineTo(cx + radius * 1.65f, cy - radius * 2.2f);
             path.lineTo(cx + radius * 1.65f, cy + radius * 2.15f);
@@ -2733,7 +2753,7 @@ public final class HangulKeyboardView extends View
             canvas.drawCircle(cx - gap, cy + gap, small, modifierIconPaint);
             canvas.drawCircle(cx + gap, cy + gap, small, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_TERMINAL.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.3f, cy - radius * 1.25f);
             path.lineTo(cx - radius * 0.65f, cy);
             path.lineTo(cx - radius * 2.3f, cy + radius * 1.25f);
@@ -2786,7 +2806,7 @@ public final class HangulKeyboardView extends View
                     cx + radius * 2.4f, cy + radius * 0.7f);
             drawPointLine(canvas, cx + radius * 2.4f, cy + radius * 0.7f,
                     cx - radius * 1.8f, cy + radius * 0.7f);
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 1.8f, cy + radius * 0.7f);
             path.lineTo(cx - radius * 0.45f, cy - radius * 0.6f);
             path.moveTo(cx - radius * 1.8f, cy + radius * 0.7f);
@@ -2801,7 +2821,7 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx + radius * 1.3f, cy,
                     cx + radius * 0.15f, cy + radius * 1.15f);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_CAPSLOCK.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.2f, cy + radius * 0.25f);
             path.lineTo(cx, cy - radius * 2.0f);
             path.lineTo(cx + radius * 2.2f, cy + radius * 0.25f);
@@ -2820,14 +2840,14 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx + radius * 0.9f, cy - radius * 1.65f,
                     cx + radius * 2.6f, cy - radius * 1.65f);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_CONTROL.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.35f, cy + radius * 0.75f);
             path.lineTo(cx, cy - radius * 1.75f);
             path.lineTo(cx + radius * 2.35f, cy + radius * 0.75f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_HIDE.equals(glyphId)) {
             drawKeyboardFrame(canvas, bounds, radius, false);
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 1.4f, cy + radius * 2.55f);
             path.lineTo(cx, cy + radius * 3.65f);
             path.lineTo(cx + radius * 1.4f, cy + radius * 2.55f);
@@ -2858,7 +2878,7 @@ public final class HangulKeyboardView extends View
             drawKeyboardArrow(canvas, cx - radius * 1.25f, cy, radius, GestureAction.RIGHT, true);
             drawKeyboardArrow(canvas, cx + radius * 0.9f, cy, radius, GestureAction.RIGHT, true);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_BACKSPACE.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.8f, cy);
             path.lineTo(cx - radius * 1.25f, cy - radius * 1.6f);
             path.lineTo(cx + radius * 2.45f, cy - radius * 1.6f);
@@ -2932,7 +2952,7 @@ public final class HangulKeyboardView extends View
             GestureAction direction,
             boolean compact) {
         float span = compact ? radius * 1.65f : radius * 2.55f;
-        Path path = new Path();
+        Path path = resetIconPath();
         if (direction == GestureAction.LEFT) {
             path.moveTo(cx + span * 0.55f, cy - span);
             path.lineTo(cx - span * 0.55f, cy);
@@ -2971,7 +2991,7 @@ public final class HangulKeyboardView extends View
         if (DecorativeGlyphCatalog.GLYPH_GMK_ACCENT_BAR.equals(glyphId)) {
             drawPointLine(canvas, cx - radius * 3.2f, cy, cx + radius * 3.2f, cy);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_ACCENT_CORNER.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.4f, cy - radius * 1.65f);
             path.lineTo(cx + radius * 1.9f, cy - radius * 1.65f);
             path.lineTo(cx + radius * 1.9f, cy + radius * 2.2f);
@@ -3013,7 +3033,7 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx - radius * 3.0f, cy, cx - radius * 2.25f, cy);
             drawPointLine(canvas, cx + radius * 2.25f, cy, cx + radius * 3.0f, cy);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_PULSE.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 3.2f, cy);
             path.lineTo(cx - radius * 1.6f, cy);
             path.lineTo(cx - radius * 0.8f, cy - radius * 1.7f);
@@ -3022,7 +3042,7 @@ public final class HangulKeyboardView extends View
             path.lineTo(cx + radius * 3.2f, cy);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_WAVE.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 3.0f, cy + radius * 0.4f);
             path.cubicTo(cx - radius * 1.9f, cy - radius * 1.6f,
                     cx - radius * 0.9f, cy + radius * 2.0f,
@@ -3033,7 +3053,7 @@ public final class HangulKeyboardView extends View
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_MOON.equals(glyphId)) {
             modifierIconPaint.setStyle(Paint.Style.FILL);
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx + radius * 1.0f, cy - radius * 2.25f);
             path.cubicTo(cx - radius * 1.8f, cy - radius * 2.0f,
                     cx - radius * 2.9f, cy + radius * 0.8f,
@@ -3062,7 +3082,7 @@ public final class HangulKeyboardView extends View
                         cy + (float) Math.sin(angle) * outer);
             }
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_LEAF.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 1.9f, cy + radius * 1.8f);
             path.cubicTo(cx - radius * 1.7f, cy - radius * 1.8f,
                     cx + radius * 1.9f, cy - radius * 2.1f,
@@ -3081,7 +3101,7 @@ public final class HangulKeyboardView extends View
             canvas.drawCircle(cx - radius * 1.35f, cy, radius * 0.95f, modifierIconPaint);
             canvas.drawCircle(cx, cy, radius * 0.55f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_MOUNTAIN.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 3.0f, cy + radius * 2.0f);
             path.lineTo(cx - radius * 0.8f, cy - radius * 1.6f);
             path.lineTo(cx + radius * 0.4f, cy + radius * 0.3f);
@@ -3089,7 +3109,7 @@ public final class HangulKeyboardView extends View
             path.lineTo(cx + radius * 3.0f, cy + radius * 2.0f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_DROPLET.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx, cy - radius * 2.8f);
             path.cubicTo(cx + radius * 2.2f, cy - radius * 0.8f,
                     cx + radius * 2.0f, cy + radius * 2.2f,
@@ -3200,7 +3220,7 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx - radius * 2.6f, cy, cx - radius * 1.7f, cy);
             drawPointLine(canvas, cx + radius * 1.7f, cy, cx + radius * 2.6f, cy);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_ISO_ENTER_MARK.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx + radius * 2.0f, cy - radius * 2.1f);
             path.lineTo(cx + radius * 2.0f, cy + radius * 0.8f);
             path.lineTo(cx - radius * 2.0f, cy + radius * 0.8f);
@@ -3262,13 +3282,13 @@ public final class HangulKeyboardView extends View
             drawBuiltInGmkStyleGlyph(canvas, DecorativeGlyphCatalog.GLYPH_GMK_LEAF, right, color);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_SPROUT.equals(glyphId)) {
             drawPointLine(canvas, cx, cy + radius * 2.2f, cx, cy - radius * 0.7f);
-            Path left = new Path();
+            Path left = resetIconPath();
             left.moveTo(cx, cy - radius * 0.4f);
             left.cubicTo(cx - radius * 2.2f, cy - radius * 1.6f,
                     cx - radius * 2.4f, cy + radius * 0.6f,
                     cx, cy + radius * 0.25f);
             canvas.drawPath(left, modifierIconPaint);
-            Path right = new Path();
+            Path right = resetIconPath();
             right.moveTo(cx, cy - radius * 0.8f);
             right.cubicTo(cx + radius * 2.2f, cy - radius * 2.0f,
                     cx + radius * 2.4f, cy + radius * 0.2f,
@@ -3299,7 +3319,7 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx + radius * 1.15f, cy - radius * 2.0f,
                     cx - radius * 1.15f, cy + radius * 2.0f);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_CLOUD.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 2.7f, cy + radius * 1.0f);
             path.cubicTo(cx - radius * 2.7f, cy - radius * 0.2f,
                     cx - radius * 1.4f, cy - radius * 0.3f,
@@ -3313,7 +3333,7 @@ public final class HangulKeyboardView extends View
             path.close();
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_FLAME.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx, cy - radius * 2.8f);
             path.cubicTo(cx + radius * 2.1f, cy - radius * 0.9f,
                     cx + radius * 1.8f, cy + radius * 2.4f,
@@ -3323,7 +3343,7 @@ public final class HangulKeyboardView extends View
                     cx, cy - radius * 2.8f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_BOLT.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx + radius * 0.6f, cy - radius * 3.0f);
             path.lineTo(cx - radius * 1.4f, cy + radius * 0.4f);
             path.lineTo(cx + radius * 0.2f, cy + radius * 0.4f);
@@ -3333,7 +3353,7 @@ public final class HangulKeyboardView extends View
             path.close();
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_CRYSTAL.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx, cy - radius * 2.7f);
             path.lineTo(cx + radius * 2.1f, cy - radius * 0.5f);
             path.lineTo(cx + radius * 1.2f, cy + radius * 2.5f);
@@ -3344,7 +3364,7 @@ public final class HangulKeyboardView extends View
             drawPointLine(canvas, cx, cy - radius * 2.7f, cx, cy + radius * 2.5f);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_COMPASS.equals(glyphId)) {
             canvas.drawCircle(cx, cy, radius * 2.6f, modifierIconPaint);
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx, cy - radius * 2.0f);
             path.lineTo(cx + radius * 0.75f, cy + radius * 0.75f);
             path.lineTo(cx, cy + radius * 0.25f);
@@ -3352,7 +3372,7 @@ public final class HangulKeyboardView extends View
             path.close();
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_LAB_FLASK.equals(glyphId)) {
-            Path path = new Path();
+            Path path = resetIconPath();
             path.moveTo(cx - radius * 0.8f, cy - radius * 2.4f);
             path.lineTo(cx + radius * 0.8f, cy - radius * 2.4f);
             path.lineTo(cx + radius * 0.4f, cy - radius * 0.4f);
@@ -3515,14 +3535,19 @@ public final class HangulKeyboardView extends View
         return 0;
     }
 
+    private Path resetIconPath() {
+        iconPathScratch.reset();
+        return iconPathScratch;
+    }
+
     private void drawBracketPair(Canvas canvas, float cx, float cy, float radius) {
-        Path left = new Path();
+        Path left = resetIconPath();
         left.moveTo(cx - radius * 1.1f, cy - radius * 2.2f);
         left.lineTo(cx - radius * 2.5f, cy - radius * 2.2f);
         left.lineTo(cx - radius * 2.5f, cy + radius * 2.2f);
         left.lineTo(cx - radius * 1.1f, cy + radius * 2.2f);
         canvas.drawPath(left, modifierIconPaint);
-        Path right = new Path();
+        Path right = resetIconPath();
         right.moveTo(cx + radius * 1.1f, cy - radius * 2.2f);
         right.lineTo(cx + radius * 2.5f, cy - radius * 2.2f);
         right.lineTo(cx + radius * 2.5f, cy + radius * 2.2f);
@@ -3532,7 +3557,7 @@ public final class HangulKeyboardView extends View
 
     private void drawSmallDiamond(Canvas canvas, float cx, float cy, float size) {
         modifierIconPaint.setStyle(Paint.Style.FILL);
-        Path path = new Path();
+        Path path = resetIconPath();
         path.moveTo(cx, cy - size);
         path.lineTo(cx + size, cy);
         path.lineTo(cx, cy + size);
@@ -4203,6 +4228,14 @@ public final class HangulKeyboardView extends View
             hintPaint.setFakeBoldText(true);
             canvas.drawText(textPresentation(label), x, y, hintPaint);
         }
+    }
+
+    private void schedulePreviewPopupUpdate() {
+        if (previewPopupUpdateScheduled) {
+            return;
+        }
+        previewPopupUpdateScheduled = true;
+        postOnAnimation(previewPopupUpdateRunnable);
     }
 
     private void updatePreviewPopup() {
@@ -5514,6 +5547,12 @@ public final class HangulKeyboardView extends View
         final long previewGeneration;
         final long downTimeMs;
         final boolean hitSlopResolved;
+        final int baseThresholdPx;
+        final int upThresholdPx;
+        final int downThresholdPx;
+        final int leftThresholdPx;
+        final int rightThresholdPx;
+        final float axisDominanceRatio;
         final OneFingerInputSession<KeySlot> oneFinger = new OneFingerInputSession<>();
         GestureAction activeAction = GestureAction.TAP;
         boolean longPressTriggered;
@@ -5533,7 +5572,13 @@ public final class HangulKeyboardView extends View
                 long sequence,
                 long previewGeneration,
                 long downTimeMs,
-                boolean hitSlopResolved) {
+                boolean hitSlopResolved,
+                int baseThresholdPx,
+                int upThresholdPx,
+                int downThresholdPx,
+                int leftThresholdPx,
+                int rightThresholdPx,
+                float axisDominanceRatio) {
             this.pointerId = pointerId;
             this.keySlot = keySlot;
             this.downX = downX;
@@ -5542,6 +5587,12 @@ public final class HangulKeyboardView extends View
             this.previewGeneration = previewGeneration;
             this.downTimeMs = downTimeMs;
             this.hitSlopResolved = hitSlopResolved;
+            this.baseThresholdPx = baseThresholdPx;
+            this.upThresholdPx = upThresholdPx;
+            this.downThresholdPx = downThresholdPx;
+            this.leftThresholdPx = leftThresholdPx;
+            this.rightThresholdPx = rightThresholdPx;
+            this.axisDominanceRatio = axisDominanceRatio;
         }
     }
 

@@ -2002,6 +2002,27 @@ public final class ProductionReadinessConfigTest {
                 keyboard.indexOf("private void emitValue"),
                 keyboard.indexOf("private void feedbackForKey"));
         assertTrue(emitValue.indexOf("listener.accept(value)") < emitValue.indexOf("recordImmediateDeleteIfNeeded(value)"));
+        String pointerUp = keyboard.substring(
+                keyboard.indexOf("private boolean handlePointerUp"),
+                keyboard.indexOf("private boolean handleOneFingerSelectedRelease"));
+        assertTrue(pointerUp.indexOf("queueTouchOutput(") < pointerUp.indexOf("feedbackForKey("));
+        String oneFingerCommit = keyboard.substring(
+                keyboard.indexOf("private void commitOneFingerSelection"),
+                keyboard.indexOf("private boolean updateSingleInputContinuation"));
+        assertTrue(oneFingerCommit.indexOf("emitValue(value)") < oneFingerCommit.indexOf("feedback.longPress()"));
+        String handleMove = keyboard.substring(
+                keyboard.indexOf("private boolean handleMove"),
+                keyboard.indexOf("private void updateTouchMove"));
+        assertTrue(handleMove.contains("schedulePreviewPopupUpdate()"));
+        assertFalse(handleMove.contains("updatePreviewPopup()"));
+        String touchMove = keyboard.substring(
+                keyboard.indexOf("private void updateTouchMove"),
+                keyboard.indexOf("private boolean handlePointerUp"));
+        assertTrue(touchMove.contains("state.baseThresholdPx"));
+        assertFalse(touchMove.contains("baseGestureThresholdPx(state.keySlot.key)"));
+        assertTrue(keyboard.contains("postOnAnimation(previewPopupUpdateRunnable)"));
+        assertTrue(keyboard.contains("Path path = resetIconPath()"));
+        assertFalse(keyboard.contains("Path path = new Path();"));
         assertTrue(typefaces.contains("STYLE_CACHE"));
     }
 
