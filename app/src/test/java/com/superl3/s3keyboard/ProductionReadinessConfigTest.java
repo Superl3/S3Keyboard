@@ -96,6 +96,8 @@ public final class ProductionReadinessConfigTest {
         assertTrue(service.contains("boolean onEvaluateFullscreenMode()"));
         assertTrue(service.contains("loadTransparentOverlayInputEnabled(this)"));
         assertTrue(service.contains("setExtractViewShown(false)"));
+        assertTrue(service.contains("setCandidatesViewShown(false)"));
+        assertTrue(service.contains("suppressSystemImeChrome();"));
         assertTrue(service.contains("void onUpdateExtractingVisibility(EditorInfo editorInfo)"));
         assertTrue(service.contains("outInsets.contentTopInsets = windowHeight"));
         assertTrue(service.contains("outInsets.visibleTopInsets = windowHeight"));
@@ -307,9 +309,16 @@ public final class ProductionReadinessConfigTest {
         String buildGradle = readWorkspaceFile("app/build.gradle");
         String checkScript = readWorkspaceFile("scripts/check.ps1");
         String buildRelease = readWorkspaceFile("scripts/build-release.ps1");
+        String safeDiagnostics = readWorkspaceFile("scripts/collect-safe-usage-diagnostics.ps1");
+        String workflow = readWorkspaceFile("docs/agent-workflow.md");
 
         assertTrue(buildGradle.contains("S3_VERSION_CODE"));
         assertTrue(buildGradle.contains("S3_VERSION_NAME"));
+        assertTrue(workflow.contains("must bump both checked-in default version values"));
+        assertTrue(workflow.contains("versionCode` must increase monotonically"));
+        assertTrue(safeDiagnostics.contains("s3-safe-usage-diagnostics-v1"));
+        assertTrue(safeDiagnostics.contains("Remove-Item $tempPrefs -Force"));
+        assertTrue(safeDiagnostics.contains("Aggregates only. Raw typed text"));
         assertTrue(buildGradle.contains("verifyClosedBetaSigning"));
         assertTrue(buildRelease.contains("apksigner.bat"));
         assertTrue(buildRelease.contains("verify --verbose"));

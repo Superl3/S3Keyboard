@@ -177,9 +177,14 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public void onUpdateExtractingVisibility(EditorInfo editorInfo) {
-        // Fullscreen is used only as a transparent overlay. The host application's editor is
-        // the source of truth, so Android's mirrored extract editor must never be shown.
+        suppressSystemImeChrome();
+    }
+
+    private void suppressSystemImeChrome() {
+        // This IME renders neither an extract editor nor a candidates/suggestion strip. Keep both
+        // framework-owned containers hidden so the keyboard itself never reserves a status row.
         setExtractViewShown(false);
+        setCandidatesViewShown(false);
     }
 
     @Override
@@ -490,6 +495,7 @@ public final class S3KeyboardService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        suppressSystemImeChrome();
         updateTransparentOverlayPresentation();
         loadSettingsForEditor(info);
         if (inputView != null) {

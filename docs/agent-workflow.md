@@ -9,6 +9,7 @@ This document is the handoff map for future coding contexts. Start here when cha
 - Use `apply_patch` for manual edits.
 - This checkout is currently Git-backed. If `.jj/` exists in a future checkout, follow the local Jujutsu instructions before any mutating VCS operation.
 - Settings UI follows phone light/dark mode, not the active keyboard theme. Reuse `SettingsUiPalette`, `SettingsArrayAdapter`, and `SettingsViewStyler`.
+- Every completed work unit that is handed off, built, installed, committed, or pushed must bump both checked-in default version values in `app/build.gradle`. `versionCode` must increase monotonically, and `versionName` must also change on every work unit (normally a patch increment unless the change warrants a minor/major bump). Gradle `-PS3_VERSION_CODE` / `-PS3_VERSION_NAME` overrides are release overrides and do not replace the checked-in bump.
 
 ## Verification Commands
 
