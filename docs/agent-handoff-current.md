@@ -298,3 +298,17 @@ Release signing is the only build blocker: `scripts\build-release.ps1` reaches `
 - Latest emulator Dingul smoke PASS: 16/16 actions, `captures\dingul-typing-20260907-091102`.
 - `scripts\check.ps1` PASS after the final changes: theme validation 0 warnings, full debug unit-test suite, lint, and debug assemble all pass.
 - `gfxinfo` was captured under `captures\dingul-typing-20260907-084955`; package-wide emulator jank mixes MainActivity and InputMethod rendering, so it is retained as diagnostic evidence rather than treated as a physical-device latency benchmark.
+
+## Post-roadmap input latency optimization follow-up - 2026-09-07
+
+- Moved TypingEventJournal append/label scans, NextKeyTouchModel updates, and legacy typing-pattern JSON assembly off the IME/UI thread onto a dedicated background `HandlerThread` named `S3TouchLearning`.
+- Immediate touch bias and Dingul touch-profile updates remain synchronous so the next gesture can still use the newest lightweight correction state; primary InputConnection delivery remains ahead of all learning work.
+- Background journal correction stats are published to the keyboard through deep-copy snapshots; gesture thresholds still capture the current snapshot once at pointer-down rather than consulting mutable background state during MOVE.
+- The legacy typing-pattern queue receives only redacted code-point length plus gesture/offset metadata, not the raw typed String. Existing journal privacy/redaction behavior remains unchanged.
+- Lifecycle/diagnostic `flushNow()` uses a queue barrier, service destruction schedules a final ordered flush and `quitSafely()`, and preference reload is blocked while a background persistence write is in progress.
+- Removed remaining decorative draw-time `RectF`/`Rect`/`Path` churn by reusing scratch geometry; cached built-in glyph Typeface, image-mask tint filters, Hihihi script Path, font metrics, and vivid-spacebar color storage.
+- `ProductionReadinessConfigTest` now locks the background-learning boundary, correction snapshot path, service shutdown, and no-allocation decorative drawing region.
+- Focused `ProductionReadinessConfigTest` + `TypingEventJournalTest` + `TouchBiasStoreTest` PASS; canonical `scripts\check.ps1` PASS with theme validation 0 warnings, full debug unit tests, lint, and debug assemble.
+- Final clean-runtime Dingul smoke PASS: 16/16 actions on `hangul_gesture_audit` / `emulator-5558`, evidence `captures\dingul-typing-20260907-094348`.
+- Post-smoke debug `run-as` verification found persisted `typing_event_journal_v1`, `typing_pattern_log`, `touch_bias_stats`, and `dingul_touch_profile_v1`; `ps -T` showed live `S3TouchLearning` thread.
+- The pre-existing `hangul_gesture_demo` / `emulator-5554` QEMU transport became unresponsive during verification and could not be terminated cleanly by Windows; source/runtime verification was therefore completed on the independent audit AVD. This is an environment issue, not an app failure.

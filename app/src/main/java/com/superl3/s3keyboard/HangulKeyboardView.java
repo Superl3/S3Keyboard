@@ -76,6 +76,9 @@ public final class HangulKeyboardView extends View
     private static final float[] KEY_GRADIENT_STOPS_BOTTOM_SHADE = { 0f, 0.62f, 1f };
     private static final float[] KEY_GRADIENT_STOPS_SOFT = { 0f, 0.42f, 1f };
     private static final float[] KEY_GRADIENT_STOPS_GLASS = { 0f, 0.16f, 0.54f, 1f };
+    private static final int[] VIVID_SPACEBAR_DOT_COLORS = {
+            0xFFEF476F, 0xFFFFD166, 0xFF06D6A0, 0xFF4CC9F0
+    };
 
     private final List<KeySlot> keySlots = new ArrayList<>();
     private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -85,6 +88,7 @@ public final class HangulKeyboardView extends View
     private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint modifierIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Map<String, Bitmap> imageGlyphCache = new HashMap<>();
+    private final Map<Integer, PorterDuffColorFilter> imageGlyphColorFilterCache = new HashMap<>();
     private final Paint depthPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint overlayTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -95,7 +99,13 @@ public final class HangulKeyboardView extends View
     private final RectF iconSurfaceScratch = new RectF();
     private final RectF iconGeometryScratch = new RectF();
     private final RectF iconSecondaryGeometryScratch = new RectF();
+    private final RectF decorativeGeometryScratch = new RectF();
+    private final RectF overlayItemScratch = new RectF();
     private final Path iconPathScratch = new Path();
+    private final Rect textBoundsScratch = new Rect();
+    private final Paint.FontMetrics fontMetricsScratch = new Paint.FontMetrics();
+    private Typeface builtInGlyphTypeface;
+    private Path hihihiPath;
     private final RectF oneFingerProgressScratch = new RectF();
     private final RectF animationDirtyScratch = new RectF();
     private final RectF touchDirtyScratch = new RectF();
@@ -504,13 +514,19 @@ public final class HangulKeyboardView extends View
         lastTextTouchSample = null;
         recentTextTouchSamples.clear();
         if (touchBiasStore != null) {
-            typingCorrectionStats = touchBiasStore.beginTypingJournalSession(System.currentTimeMillis());
+            touchBiasStore.beginTypingJournalSession(System.currentTimeMillis());
         }
     }
 
     void flushLearningState() {
         if (touchBiasStore != null) {
             touchBiasStore.flushNow();
+        }
+    }
+
+    void shutdownLearningState() {
+        if (touchBiasStore != null) {
+            touchBiasStore.shutdown();
         }
     }
 
@@ -1588,7 +1604,7 @@ public final class HangulKeyboardView extends View
                 || origin == null || shadow == null || shadow.target == null) {
             return false;
         }
-        return typingCorrectionStats.shouldApplyActiveSlide(
+        return currentTypingCorrectionStats().shouldApplyActiveSlide(
                 codePoints(origin.key.label),
                 codePoints(shadow.target.key.label),
                 shadow.action,
@@ -1777,6 +1793,13 @@ public final class HangulKeyboardView extends View
         return touchBiasAutoCorrectionEnabled && settings.keyboardMode != KeyboardMode.ENGLISH;
     }
 
+    private TypingEventJournal.CorrectionStats currentTypingCorrectionStats() {
+        if (touchBiasStore != null) {
+            typingCorrectionStats = touchBiasStore.loadTypingCorrectionStats();
+        }
+        return typingCorrectionStats;
+    }
+
     private void rememberTextTouch(PendingTouchOutput output) {
         if (touchBiasStore == null) {
             return;
@@ -1833,7 +1856,7 @@ public final class HangulKeyboardView extends View
         if (!redactTypingEventText && output.shadowKeySlot != null) {
             shadowKeyCodePoints = codePoints(output.shadowKeySlot.key.label);
         }
-        typingCorrectionStats = touchBiasStore.recordTypingJournalInput(new TypingEventJournal.Input(
+        touchBiasStore.recordTypingJournalInput(new TypingEventJournal.Input(
                 eventId,
                 System.currentTimeMillis(),
                 settings.keyboardMode,
@@ -1870,7 +1893,7 @@ public final class HangulKeyboardView extends View
                 lastTextTouchSample = null;
                 recentTextTouchSamples.clear();
             } else if (adaptiveTouchLearningEnabled()) {
-                typingCorrectionStats = touchBiasStore.recordTypingJournalDelete(System.currentTimeMillis());
+                touchBiasStore.recordTypingJournalDelete(System.currentTimeMillis());
             }
             return;
         }
@@ -1880,7 +1903,7 @@ public final class HangulKeyboardView extends View
                 ? null
                 : recentTextTouchSamples.get(recentTextTouchSamples.size() - 1);
         if (adaptiveTouchLearningEnabled()) {
-            typingCorrectionStats = touchBiasStore.recordTypingJournalDelete(System.currentTimeMillis());
+            touchBiasStore.recordTypingJournalDelete(System.currentTimeMillis());
         }
         if (deletedSample != null && System.currentTimeMillis() - deletedSample.timeMs <= DELETE_CORRECTION_WINDOW_MS) {
             if (adaptiveTouchLearningEnabled()) {
@@ -2713,12 +2736,12 @@ public final class HangulKeyboardView extends View
             modifierIconPaint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx + radius * 2.35f, cy + radius * 1.85f, radius * 0.72f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_ORBIT.equals(glyphId)) {
-            RectF oval = new RectF(
+            decorativeGeometryScratch.set(
                     cx - radius * 2.55f,
                     cy - radius * 1.35f,
                     cx + radius * 2.55f,
                     cy + radius * 1.35f);
-            canvas.drawOval(oval, modifierIconPaint);
+            canvas.drawOval(decorativeGeometryScratch, modifierIconPaint);
             modifierIconPaint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx + radius * 1.65f, cy - radius * 0.75f, radius * 0.75f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GEAR_DOT.equals(glyphId)) {
@@ -2860,9 +2883,12 @@ public final class HangulKeyboardView extends View
             canvas.drawCircle(cx, cy, radius * 2.6f, modifierIconPaint);
             drawPointLine(canvas, cx - radius * 2.6f, cy, cx + radius * 2.6f, cy);
             drawPointLine(canvas, cx, cy - radius * 2.6f, cx, cy + radius * 2.6f);
-            RectF oval = new RectF(cx - radius * 1.25f, cy - radius * 2.6f,
-                    cx + radius * 1.25f, cy + radius * 2.6f);
-            canvas.drawOval(oval, modifierIconPaint);
+            decorativeGeometryScratch.set(
+                    cx - radius * 1.25f,
+                    cy - radius * 2.6f,
+                    cx + radius * 1.25f,
+                    cy + radius * 2.6f);
+            canvas.drawOval(decorativeGeometryScratch, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_ARROW_UP.equals(glyphId)) {
             drawKeyboardArrow(canvas, cx, cy, radius, GestureAction.UP, false);
         } else if (DecorativeGlyphCatalog.GLYPH_KEYBOARD_ARROW_DOWN.equals(glyphId)) {
@@ -2919,12 +2945,16 @@ public final class HangulKeyboardView extends View
     }
 
     private void drawKeyboardFrame(Canvas canvas, RectF bounds, float radius, boolean includeKeys) {
-        RectF frame = new RectF(
+        decorativeGeometryScratch.set(
                 bounds.centerX() - radius * 4.4f,
                 bounds.centerY() - radius * 2.75f,
                 bounds.centerX() + radius * 4.4f,
                 bounds.centerY() + radius * 2.35f);
-        canvas.drawRoundRect(frame, radius * 0.65f, radius * 0.65f, modifierIconPaint);
+        canvas.drawRoundRect(
+                decorativeGeometryScratch,
+                radius * 0.65f,
+                radius * 0.65f,
+                modifierIconPaint);
         if (includeKeys) {
             drawKeyboardKeys(canvas, bounds.centerX(), bounds.centerY() + radius * 0.1f, radius);
         }
@@ -3119,9 +3149,12 @@ public final class HangulKeyboardView extends View
                     cx, cy - radius * 2.8f);
             canvas.drawPath(path, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_ORBIT_STAR.equals(glyphId)) {
-            RectF oval = new RectF(cx - radius * 2.8f, cy - radius * 1.3f,
-                    cx + radius * 2.8f, cy + radius * 1.3f);
-            canvas.drawOval(oval, modifierIconPaint);
+            decorativeGeometryScratch.set(
+                    cx - radius * 2.8f,
+                    cy - radius * 1.3f,
+                    cx + radius * 2.8f,
+                    cy + radius * 1.3f);
+            canvas.drawOval(decorativeGeometryScratch, modifierIconPaint);
             drawPointLine(canvas, cx + radius * 1.75f, cy - radius * 1.6f,
                     cx + radius * 1.75f, cy + radius * 1.6f);
             drawPointLine(canvas, cx + radius * 0.55f, cy,
@@ -3155,9 +3188,12 @@ public final class HangulKeyboardView extends View
                     cx + radius * 2.2f, cy + radius * 1.45f);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_PLANET_RING.equals(glyphId)) {
             canvas.drawCircle(cx, cy, radius * 1.55f, modifierIconPaint);
-            RectF oval = new RectF(cx - radius * 3.0f, cy - radius * 1.05f,
-                    cx + radius * 3.0f, cy + radius * 1.05f);
-            canvas.drawOval(oval, modifierIconPaint);
+            decorativeGeometryScratch.set(
+                    cx - radius * 3.0f,
+                    cy - radius * 1.05f,
+                    cx + radius * 3.0f,
+                    cy + radius * 1.05f);
+            canvas.drawOval(decorativeGeometryScratch, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_COMET_TAIL.equals(glyphId)) {
             modifierIconPaint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx + radius * 1.85f, cy - radius * 1.2f, radius * 0.85f, modifierIconPaint);
@@ -3263,9 +3299,13 @@ public final class HangulKeyboardView extends View
                     cx + radius * 2.2f, cy - radius * 0.2f);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_WAVE_DOUBLE.equals(glyphId)) {
             drawBuiltInGmkStyleGlyph(canvas, DecorativeGlyphCatalog.GLYPH_GMK_WAVE, bounds, color);
-            RectF shifted = new RectF(bounds);
-            shifted.offset(0f, radius * 1.25f);
-            drawBuiltInGmkStyleGlyph(canvas, DecorativeGlyphCatalog.GLYPH_GMK_WAVE, shifted, color);
+            decorativeGeometryScratch.set(bounds);
+            decorativeGeometryScratch.offset(0f, radius * 1.25f);
+            drawBuiltInGmkStyleGlyph(
+                    canvas,
+                    DecorativeGlyphCatalog.GLYPH_GMK_WAVE,
+                    decorativeGeometryScratch,
+                    color);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_FLOWER_ALT.equals(glyphId)) {
             modifierIconPaint.setStyle(Paint.Style.STROKE);
             canvas.drawCircle(cx - radius * 1.0f, cy - radius * 0.8f, radius * 1.05f, modifierIconPaint);
@@ -3274,12 +3314,20 @@ public final class HangulKeyboardView extends View
             modifierIconPaint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx, cy, radius * 0.55f, modifierIconPaint);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_LEAF_PAIR.equals(glyphId)) {
-            RectF left = new RectF(bounds);
-            left.offset(-radius * 1.25f, 0f);
-            drawBuiltInGmkStyleGlyph(canvas, DecorativeGlyphCatalog.GLYPH_GMK_LEAF, left, color);
-            RectF right = new RectF(bounds);
-            right.offset(radius * 1.25f, 0f);
-            drawBuiltInGmkStyleGlyph(canvas, DecorativeGlyphCatalog.GLYPH_GMK_LEAF, right, color);
+            decorativeGeometryScratch.set(bounds);
+            decorativeGeometryScratch.offset(-radius * 1.25f, 0f);
+            drawBuiltInGmkStyleGlyph(
+                    canvas,
+                    DecorativeGlyphCatalog.GLYPH_GMK_LEAF,
+                    decorativeGeometryScratch,
+                    color);
+            decorativeGeometryScratch.set(bounds);
+            decorativeGeometryScratch.offset(radius * 1.25f, 0f);
+            drawBuiltInGmkStyleGlyph(
+                    canvas,
+                    DecorativeGlyphCatalog.GLYPH_GMK_LEAF,
+                    decorativeGeometryScratch,
+                    color);
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_SPROUT.equals(glyphId)) {
             drawPointLine(canvas, cx, cy + radius * 2.2f, cx, cy - radius * 0.7f);
             Path left = resetIconPath();
@@ -3298,12 +3346,14 @@ public final class HangulKeyboardView extends View
             modifierIconPaint.setStyle(Paint.Style.FILL);
             for (int i = 0; i < 5; i++) {
                 double angle = Math.PI * 2d * i / 5d - Math.PI / 2d;
-                canvas.drawOval(new RectF(
-                        cx + (float) Math.cos(angle) * radius * 1.35f - radius * 0.65f,
-                        cy + (float) Math.sin(angle) * radius * 1.35f - radius * 1.0f,
-                        cx + (float) Math.cos(angle) * radius * 1.35f + radius * 0.65f,
-                        cy + (float) Math.sin(angle) * radius * 1.35f + radius * 1.0f),
-                        modifierIconPaint);
+                float petalX = cx + (float) Math.cos(angle) * radius * 1.35f;
+                float petalY = cy + (float) Math.sin(angle) * radius * 1.35f;
+                decorativeGeometryScratch.set(
+                        petalX - radius * 0.65f,
+                        petalY - radius * 1.0f,
+                        petalX + radius * 0.65f,
+                        petalY + radius * 1.0f);
+                canvas.drawOval(decorativeGeometryScratch, modifierIconPaint);
             }
         } else if (DecorativeGlyphCatalog.GLYPH_GMK_RAIN.equals(glyphId)) {
             drawPointLine(canvas, cx - radius * 1.7f, cy - radius * 1.9f,
@@ -3398,16 +3448,16 @@ public final class HangulKeyboardView extends View
         modifierIconPaint.setStyle(Paint.Style.FILL);
         modifierIconPaint.setTextAlign(Paint.Align.CENTER);
         modifierIconPaint.setColor(color);
-        modifierIconPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        modifierIconPaint.setTypeface(builtInGlyphTypeface());
         modifierIconPaint.setFakeBoldText(true);
         float maxWidth = bounds.width() * 0.76f;
         float maxHeight = bounds.height() * 0.66f;
         float textSize = Math.min(maxHeight, bounds.height() * 0.72f);
         modifierIconPaint.setTextSize(textSize);
-        Rect textBounds = new Rect();
-        modifierIconPaint.getTextBounds(text, 0, text.length(), textBounds);
-        if (textBounds.width() > 0 && textBounds.width() > maxWidth) {
-            textSize *= maxWidth / textBounds.width();
+        textBoundsScratch.setEmpty();
+        modifierIconPaint.getTextBounds(text, 0, text.length(), textBoundsScratch);
+        if (textBoundsScratch.width() > 0 && textBoundsScratch.width() > maxWidth) {
+            textSize *= maxWidth / textBoundsScratch.width();
             modifierIconPaint.setTextSize(textSize);
         }
         float centerY = bounds.centerY() - textCenterOffset(modifierIconPaint);
@@ -3426,7 +3476,7 @@ public final class HangulKeyboardView extends View
         float targetHeight = bounds.height() * 0.68f;
         float targetWidth = Math.min(bounds.width() * 0.72f,
                 targetHeight * DecorativeGlyphCatalog.glyphAspectRatio(glyphId));
-        RectF target = new RectF(
+        decorativeGeometryScratch.set(
                 bounds.centerX() - targetWidth / 2f,
                 bounds.centerY() - targetHeight / 2f,
                 bounds.centerX() + targetWidth / 2f,
@@ -3434,10 +3484,30 @@ public final class HangulKeyboardView extends View
         modifierIconPaint.reset();
         modifierIconPaint.setAntiAlias(true);
         modifierIconPaint.setFilterBitmap(true);
-        modifierIconPaint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-        canvas.drawBitmap(bitmap, null, target, modifierIconPaint);
+        modifierIconPaint.setColorFilter(imageGlyphColorFilter(color));
+        canvas.drawBitmap(bitmap, null, decorativeGeometryScratch, modifierIconPaint);
         modifierIconPaint.setColorFilter(null);
         return true;
+    }
+
+    private Typeface builtInGlyphTypeface() {
+        if (builtInGlyphTypeface == null) {
+            builtInGlyphTypeface = Typeface.create("sans-serif", Typeface.NORMAL);
+        }
+        return builtInGlyphTypeface;
+    }
+
+    private PorterDuffColorFilter imageGlyphColorFilter(int color) {
+        PorterDuffColorFilter cached = imageGlyphColorFilterCache.get(color);
+        if (cached != null) {
+            return cached;
+        }
+        if (imageGlyphColorFilterCache.size() >= 32) {
+            imageGlyphColorFilterCache.clear();
+        }
+        PorterDuffColorFilter created = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+        imageGlyphColorFilterCache.put(color, created);
+        return created;
     }
 
     private Bitmap imageGlyphBitmap(String glyphId) {
@@ -3650,7 +3720,10 @@ public final class HangulKeyboardView extends View
         modifierIconPaint.setColor(color);
         modifierIconPaint.setStrokeWidth(Math.max(bounds.height() * 0.06f, renderDp(1.5f)));
 
-        Path path = DecorativeGlyphCatalog.createHihihiPath();
+        if (hihihiPath == null) {
+            hihihiPath = DecorativeGlyphCatalog.createHihihiPath();
+        }
+        Path path = hihihiPath;
 
         canvas.save();
         float scale = Math.min(
@@ -4523,14 +4596,14 @@ public final class HangulKeyboardView extends View
             return;
         }
 
-        RectF rect = new RectF(
+        overlayItemScratch.set(
                 centerX - width / 2f,
                 centerY - height / 2f,
                 centerX + width / 2f,
                 centerY + height / 2f);
         overlayPaint.setColor(selected ? settings.keyPressedColor : settings.keyIdleColor);
-        canvas.drawRoundRect(rect, renderDp(6), renderDp(6), overlayPaint);
-        drawBorderShape(canvas, rect, null);
+        canvas.drawRoundRect(overlayItemScratch, renderDp(6), renderDp(6), overlayPaint);
+        drawBorderShape(canvas, overlayItemScratch, null);
         int icon = isReservedPhraseCommand(value) ? KeyIcon.NONE : KeyIcon.forCommand(value);
         if (icon == KeyIcon.NONE) {
             overlayTextPaint.setColor(settings.accentColor);
@@ -4541,8 +4614,8 @@ public final class HangulKeyboardView extends View
             drawIconCentered(
                     canvas,
                     icon,
-                    rect.centerX(),
-                    rect.centerY(),
+                    overlayItemScratch.centerX(),
+                    overlayItemScratch.centerY(),
                     overlayIconSize(),
                     selected);
         }
@@ -4761,13 +4834,13 @@ public final class HangulKeyboardView extends View
     }
 
     private void drawVividSpacebarDots(Canvas canvas, RectF bounds) {
-        int[] colors = { 0xFFEF476F, 0xFFFFD166, 0xFF06D6A0, 0xFF4CC9F0 };
         float radius = dotRadiusFor(bounds);
         float gap = DecorativeGlyphCatalog.spaceDotGap(radius, renderDp(3.2f));
-        float totalWidth = radius * 2f * colors.length + gap * (colors.length - 1);
+        float totalWidth = radius * 2f * VIVID_SPACEBAR_DOT_COLORS.length
+                + gap * (VIVID_SPACEBAR_DOT_COLORS.length - 1);
         float x = bounds.centerX() - totalWidth / 2f + radius;
         iconPaint.setStyle(Paint.Style.FILL);
-        for (int color : colors) {
+        for (int color : VIVID_SPACEBAR_DOT_COLORS) {
             iconPaint.setColor(color);
             canvas.drawCircle(x, bounds.centerY(), radius, iconPaint);
             x += radius * 2f + gap;
@@ -4810,8 +4883,9 @@ public final class HangulKeyboardView extends View
         float size = startSize;
         while (size > minSize) {
             paint.setTextSize(size);
-            Paint.FontMetrics metrics = paint.getFontMetrics();
-            if (paint.measureText(text) <= maxWidth && metrics.descent - metrics.ascent <= maxHeight) {
+            paint.getFontMetrics(fontMetricsScratch);
+            if (paint.measureText(text) <= maxWidth
+                    && fontMetricsScratch.descent - fontMetricsScratch.ascent <= maxHeight) {
                 return size;
             }
             size -= 1f;
@@ -5373,8 +5447,8 @@ public final class HangulKeyboardView extends View
     }
 
     private float textCenterOffset(Paint paint) {
-        Paint.FontMetrics metrics = paint.getFontMetrics();
-        return (metrics.ascent + metrics.descent) / 2f;
+        paint.getFontMetrics(fontMetricsScratch);
+        return (fontMetricsScratch.ascent + fontMetricsScratch.descent) / 2f;
     }
 
     private float clamp(float value, float min, float max) {
@@ -5480,7 +5554,8 @@ public final class HangulKeyboardView extends View
         if (touchBiasAutoCorrectionEnabled && isDingulTypingKey(key)) {
             thresholdDp += dingulTouchProfile.penaltyDp(codePoints(key.label), action);
             if (!redactTypingEventText) {
-                thresholdDp += typingCorrectionStats.thresholdAdjustmentDp(codePoints(key.label), action);
+                thresholdDp += currentTypingCorrectionStats()
+                        .thresholdAdjustmentDp(codePoints(key.label), action);
             }
         }
         return dp(Math.max(8, thresholdDp));

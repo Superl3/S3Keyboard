@@ -2247,7 +2247,7 @@ public final class S3KeyboardService extends InputMethodService {
         dismissTextActionPanel();
         removeClipboardListener();
         if (inputView != null) {
-            inputView.flushLearningState();
+            inputView.shutdownLearningState();
         }
         super.onDestroy();
     }

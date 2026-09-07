@@ -3,11 +3,17 @@ package com.superl3.s3keyboard;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.Process;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 final class TouchBiasStore {
     private static final String PREF_NAME = "keyboard_preferences";
@@ -27,8 +33,14 @@ final class TouchBiasStore {
     private static final float GESTURE_LEARNING_RATE = 0.25f;
 
     private final SharedPreferences preferences;
-    private final Handler flushHandler;
+    private final HandlerThread learningThread;
+    private final Handler learningHandler;
+    private final AtomicInteger pendingLearningWork = new AtomicInteger();
     private final Runnable flushRunnable = this::flushNow;
+    private volatile boolean learningShutdown;
+    private volatile boolean persistenceWriteInProgress;
+    private volatile TypingEventJournal.CorrectionStats typingCorrectionStatsSnapshot =
+            TypingEventJournal.correctionStats("");
     private Bias cachedBias;
     private DingulTouchProfile cachedDingulTouchProfile;
     private JSONArray typingPatternLog;
@@ -44,12 +56,10 @@ final class TouchBiasStore {
     TouchBiasStore(Context context) {
         preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         learningEpoch = LearningEpoch.current(context);
-        Looper looper = Looper.myLooper();
-        if (looper == null) {
-            looper = Looper.getMainLooper();
-        }
-        flushHandler = looper == null ? null : new Handler(looper);
         loadFromPreferences();
+        learningThread = new HandlerThread("S3TouchLearning", Process.THREAD_PRIORITY_BACKGROUND);
+        learningThread.start();
+        learningHandler = new Handler(learningThread.getLooper());
     }
 
     synchronized Bias load() {
@@ -60,8 +70,8 @@ final class TouchBiasStore {
         return cachedDingulTouchProfile;
     }
 
-    synchronized TypingEventJournal.CorrectionStats loadTypingCorrectionStats() {
-        return typingEventJournal.correctionStats();
+    TypingEventJournal.CorrectionStats loadTypingCorrectionStats() {
+        return typingCorrectionStatsSnapshot;
     }
 
     synchronized NextKeyTouchModel loadNextKeyTouchModel() {
@@ -69,6 +79,9 @@ final class TouchBiasStore {
     }
 
     synchronized void reloadFromPreferencesIfClean() {
+        if (pendingLearningWork.get() > 0 || persistenceWriteInProgress) {
+            return;
+        }
         if (touchBiasDirty
                 || dingulTouchProfileDirty
                 || typingPatternLogDirty
@@ -91,18 +104,15 @@ final class TouchBiasStore {
         Bias next;
         synchronized (this) {
             cachedBias = cachedBias.recordImmediateDelete(touchOffsetXDp, touchOffsetYDp, action);
-            appendTypingEvent(
-                    typingPatternLog,
-                    "correction",
-                    correctedText,
-                    action,
-                    touchOffsetXDp,
-                    touchOffsetYDp,
-                    learningEpoch);
             touchBiasDirty = true;
-            typingPatternLogDirty = true;
             next = cachedBias;
         }
+        enqueueTypingPatternEvent(
+                "correction",
+                redactedTextLength(correctedText),
+                action,
+                touchOffsetXDp,
+                touchOffsetYDp);
         scheduleFlush();
         return next;
     }
@@ -115,11 +125,10 @@ final class TouchBiasStore {
         Bias next;
         synchronized (this) {
             cachedBias = cachedBias.recordTextInput(action);
-            appendTypingEvent(typingPatternLog, "input", text, action, 0f, 0f, learningEpoch);
             touchBiasDirty = true;
-            typingPatternLogDirty = true;
             next = cachedBias;
         }
+        enqueueTypingPatternEvent("input", redactedTextLength(text), action, 0f, 0f);
         scheduleFlush();
         return next;
     }
@@ -159,50 +168,96 @@ final class TouchBiasStore {
         if (input == null) {
             return loadTypingCorrectionStats();
         }
-        TypingEventJournal.CorrectionStats stats;
-        boolean changed;
-        synchronized (this) {
-            changed = typingEventJournal.appendInput(input, MAX_TYPING_PATTERN_EVENTS);
-            typingEventJournalDirty = typingEventJournalDirty || changed;
-            TypingEventJournal.LearningEvent event;
-            while ((event = typingEventJournal.pollLearningEvent()) != null) {
-                nextKeyTouchModel.apply(event);
-                nextKeyTouchModelDirty = true;
+        postLearning(() -> {
+            boolean changed;
+            synchronized (this) {
+                changed = typingEventJournal.appendInput(input, MAX_TYPING_PATTERN_EVENTS);
+                typingEventJournalDirty = typingEventJournalDirty || changed;
+                TypingEventJournal.LearningEvent event;
+                while ((event = typingEventJournal.pollLearningEvent()) != null) {
+                    nextKeyTouchModel.apply(event);
+                    nextKeyTouchModelDirty = true;
+                }
+                typingCorrectionStatsSnapshot = typingEventJournal.correctionStatsSnapshot();
             }
-            stats = typingEventJournal.correctionStats();
-        }
-        if (changed) {
-            scheduleFlush();
-        }
-        return stats;
+            if (changed) {
+                scheduleFlush();
+            }
+        });
+        return loadTypingCorrectionStats();
     }
 
     TypingEventJournal.CorrectionStats recordTypingJournalDelete(long timeMs) {
-        TypingEventJournal.CorrectionStats stats;
-        synchronized (this) {
-            typingEventJournal.appendDelete(timeMs, MAX_TYPING_PATTERN_EVENTS);
-            typingEventJournalDirty = true;
-            stats = typingEventJournal.correctionStats();
-        }
-        scheduleFlush();
-        return stats;
+        postLearning(() -> {
+            synchronized (this) {
+                typingEventJournal.appendDelete(timeMs, MAX_TYPING_PATTERN_EVENTS);
+                typingEventJournalDirty = true;
+                typingCorrectionStatsSnapshot = typingEventJournal.correctionStatsSnapshot();
+            }
+            scheduleFlush();
+        });
+        return loadTypingCorrectionStats();
     }
 
     TypingEventJournal.CorrectionStats beginTypingJournalSession(long timeMs) {
-        TypingEventJournal.CorrectionStats stats;
-        synchronized (this) {
-            typingEventJournal.beginSession(timeMs, MAX_TYPING_PATTERN_EVENTS);
-            typingEventJournalDirty = true;
-            stats = typingEventJournal.correctionStats();
+        postLearning(() -> {
+            synchronized (this) {
+                typingEventJournal.beginSession(timeMs, MAX_TYPING_PATTERN_EVENTS);
+                typingEventJournalDirty = true;
+                typingCorrectionStatsSnapshot = typingEventJournal.correctionStatsSnapshot();
+            }
+            scheduleFlush();
+        });
+        return loadTypingCorrectionStats();
+    }
+
+    void shutdown() {
+        if (learningShutdown) {
+            return;
         }
-        scheduleFlush();
-        return stats;
+        learningShutdown = true;
+        learningHandler.removeCallbacks(flushRunnable);
+        boolean posted = learningHandler.post(() -> {
+            flushNowOnLearningThread();
+            learningThread.quitSafely();
+        });
+        if (!posted) {
+            flushNowOnLearningThread();
+            learningThread.quitSafely();
+        }
     }
 
     void flushNow() {
-        if (flushHandler != null) {
-            flushHandler.removeCallbacks(flushRunnable);
+        if (Looper.myLooper() == learningThread.getLooper()) {
+            flushNowOnLearningThread();
+            return;
         }
+        CountDownLatch completion = new CountDownLatch(1);
+        pendingLearningWork.incrementAndGet();
+        boolean posted = learningHandler.post(() -> {
+            try {
+                flushNowOnLearningThread();
+            } finally {
+                pendingLearningWork.decrementAndGet();
+                completion.countDown();
+            }
+        });
+        if (!posted) {
+            pendingLearningWork.decrementAndGet();
+            flushNowOnLearningThread();
+            return;
+        }
+        try {
+            completion.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void flushNowOnLearningThread() {
+        persistenceWriteInProgress = true;
+        try {
+            learningHandler.removeCallbacks(flushRunnable);
         String encodedBias = null;
         String encodedDingulProfile = null;
         String encodedPatternLog = null;
@@ -255,15 +310,57 @@ final class TouchBiasStore {
         }
         editor.putLong(LEARNING_EPOCH_MARKER, learningEpoch);
         editor.apply();
+        } finally {
+            persistenceWriteInProgress = false;
+        }
+    }
+
+    private void postLearning(Runnable work) {
+        if (work == null) {
+            return;
+        }
+        if (learningShutdown) {
+            work.run();
+            return;
+        }
+        pendingLearningWork.incrementAndGet();
+        boolean posted = learningHandler.post(() -> {
+            try {
+                work.run();
+            } finally {
+                pendingLearningWork.decrementAndGet();
+            }
+        });
+        if (!posted) {
+            pendingLearningWork.decrementAndGet();
+            work.run();
+        }
+    }
+
+    private void enqueueTypingPatternEvent(
+            String type,
+            int textLength,
+            GestureAction action,
+            float offsetXDp,
+            float offsetYDp) {
+        postLearning(() -> {
+            synchronized (this) {
+                appendTypingEvent(
+                        typingPatternLog,
+                        type,
+                        textLength,
+                        action,
+                        offsetXDp,
+                        offsetYDp,
+                        learningEpoch);
+                typingPatternLogDirty = true;
+            }
+        });
     }
 
     private void scheduleFlush() {
-        if (flushHandler == null) {
-            flushNow();
-            return;
-        }
-        flushHandler.removeCallbacks(flushRunnable);
-        flushHandler.postDelayed(flushRunnable, FLUSH_DELAY_MS);
+        learningHandler.removeCallbacks(flushRunnable);
+        learningHandler.postDelayed(flushRunnable, FLUSH_DELAY_MS);
     }
 
     private void loadFromPreferences() {
@@ -286,6 +383,7 @@ final class TouchBiasStore {
                     preferences.getString(NEXT_KEY_TOUCH_MODEL, ""),
                     learningEpoch);
         }
+        typingCorrectionStatsSnapshot = typingEventJournal.correctionStatsSnapshot();
         touchBiasDirty = false;
         dingulTouchProfileDirty = false;
         typingPatternLogDirty = false;
@@ -314,7 +412,14 @@ final class TouchBiasStore {
             float offsetXDp,
             float offsetYDp) {
         JSONArray events = decodeTypingPatternLog(encodedLog);
-        appendTypingEvent(events, type, text, action, offsetXDp, offsetYDp, 0L);
+        appendTypingEvent(
+                events,
+                type,
+                redactedTextLength(text),
+                action,
+                offsetXDp,
+                offsetYDp,
+                0L);
         return events.toString();
     }
 
@@ -328,10 +433,16 @@ final class TouchBiasStore {
         }
     }
 
+    private static int redactedTextLength(String text) {
+        return text == null || text.isEmpty()
+                ? 0
+                : text.codePointCount(0, text.length());
+    }
+
     private static void appendTypingEvent(
             JSONArray events,
             String type,
-            String text,
+            int textLength,
             GestureAction action,
             float offsetXDp,
             float offsetYDp,
@@ -346,10 +457,10 @@ final class TouchBiasStore {
                 event.put("learningEpoch", learningEpoch);
             }
             event.put("type", type == null ? "" : type);
-            String safeText = text == null ? "" : text;
-            if (!safeText.isEmpty()) {
+            int safeTextLength = Math.max(0, textLength);
+            if (safeTextLength > 0) {
                 event.put("textRedacted", true);
-                event.put("textLength", safeText.codePointCount(0, safeText.length()));
+                event.put("textLength", safeTextLength);
             }
             event.put("action", action == null ? GestureAction.TAP.name() : action.name());
             if ("correction".equals(type)) {

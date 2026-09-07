@@ -210,6 +210,10 @@ final class TypingEventJournal {
             return stats;
         }
 
+        CorrectionStats correctionStatsSnapshot() {
+            return stats.copy();
+        }
+
         String encode() {
             return events.toString();
         }
@@ -678,6 +682,14 @@ final class TypingEventJournal {
             return candidate(originKeyCodePoints, candidateKeyCodePoints, action).shadowFalseAlarmCount;
         }
 
+        CorrectionStats copy() {
+            CorrectionStats copy = new CorrectionStats();
+            for (Map.Entry<String, CandidateStats> entry : candidates.entrySet()) {
+                copy.candidates.put(entry.getKey(), entry.getValue().copy());
+            }
+            return copy;
+        }
+
         private void record(Label label, JSONObject target, JSONObject replacement) {
             if (target == null) {
                 return;
@@ -769,6 +781,17 @@ final class TypingEventJournal {
 
         int netSlideIntentCount() {
             return missedSlideCount - falseSlideCount - shadowFalseAlarmCount;
+        }
+
+        CandidateStats copy() {
+            CandidateStats copy = new CandidateStats();
+            copy.missedSlideCount = missedSlideCount;
+            copy.falseSlideCount = falseSlideCount;
+            copy.wrongDirectionCount = wrongDirectionCount;
+            copy.wrongOriginCount = wrongOriginCount;
+            copy.shadowFalseAlarmCount = shadowFalseAlarmCount;
+            copy.acceptedSlideCount = acceptedSlideCount;
+            return copy;
         }
     }
 

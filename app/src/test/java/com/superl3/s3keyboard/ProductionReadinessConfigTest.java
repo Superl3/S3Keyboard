@@ -1985,6 +1985,8 @@ public final class ProductionReadinessConfigTest {
         String service = javaSource("S3KeyboardService");
         String preferences = javaSource("KeyboardPreferences");
         String keyboard = javaSource("HangulKeyboardView");
+        String touchBiasStore = javaSource("TouchBiasStore");
+        String journal = javaSource("TypingEventJournal");
         String typefaces = javaSource("KeyboardTypefaceCatalog");
         String smoke = readWorkspaceFile("scripts/smoke-dingul-typing.ps1");
 
@@ -2023,6 +2025,26 @@ public final class ProductionReadinessConfigTest {
         assertTrue(keyboard.contains("postOnAnimation(previewPopupUpdateRunnable)"));
         assertTrue(keyboard.contains("Path path = resetIconPath()"));
         assertFalse(keyboard.contains("Path path = new Path();"));
+        assertTrue(touchBiasStore.contains("new HandlerThread(\"S3TouchLearning\""));
+        assertTrue(touchBiasStore.contains("postLearning(() ->"));
+        assertTrue(touchBiasStore.contains("typingCorrectionStatsSnapshot"));
+        assertTrue(touchBiasStore.contains("redactedTextLength(correctedText)"));
+        assertTrue(journal.contains("CorrectionStats correctionStatsSnapshot()"));
+        assertTrue(journal.contains("CorrectionStats copy()"));
+        assertTrue(keyboard.contains("currentTypingCorrectionStats()"));
+        assertFalse(keyboard.contains("typingCorrectionStats = touchBiasStore.recordTypingJournalInput"));
+        assertTrue(keyboard.contains("decorativeGeometryScratch"));
+        assertTrue(keyboard.contains("textBoundsScratch"));
+        assertTrue(keyboard.contains("fontMetricsScratch"));
+        assertTrue(keyboard.contains("imageGlyphColorFilterCache"));
+        assertFalse(keyboard.contains("Rect textBounds = new Rect();"));
+        String decorativeDraw = keyboard.substring(
+                keyboard.indexOf("private boolean drawBuiltInPointGlyph"),
+                keyboard.indexOf("private void drawEnglishSlideHints"));
+        assertFalse(decorativeDraw.contains("new RectF("));
+        assertFalse(decorativeDraw.contains("new Rect()"));
+        assertFalse(decorativeDraw.contains("new Path()"));
+        assertTrue(service.contains("inputView.shutdownLearningState();"));
         assertTrue(typefaces.contains("STYLE_CACHE"));
     }
 
