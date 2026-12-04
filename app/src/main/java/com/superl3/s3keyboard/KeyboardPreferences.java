@@ -905,6 +905,14 @@ final class KeyboardPreferences {
         saveBoolean(context, SINGLE_TAP_COMMIT_MODE_ENABLED, enabled);
     }
 
+    static XrInputMode loadXrInputMode(Context context) {
+        return XrInputMode.fromPreference(prefs(context).getString("xr_input_mode", "auto"));
+    }
+
+    static void saveXrInputMode(Context context, XrInputMode mode) {
+        saveString(context, "xr_input_mode", mode.preferenceValue);
+    }
+
     static boolean loadTransparentOverlayInputEnabled(Context context) {
         return prefs(context).getBoolean(
                 TRANSPARENT_OVERLAY_INPUT_ENABLED,

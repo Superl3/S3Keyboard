@@ -47,6 +47,7 @@ public final class S3KeyboardService extends InputMethodService {
     private final EnglishQwertyInputAssistant qwertyInputAssistant = new EnglishQwertyInputAssistant();
     private KeyboardSettings settings = KeyboardSettings.defaults();
     private KeyboardLayoutProfiles layoutProfiles = KeyboardLayoutProfiles.defaults();
+    private boolean xrInputEnabled;
     private ResolvedImeAction enterAction = ImeActionLabelResolver.defaultAction();
     private EditorInputPolicy editorPolicy = EditorInputPolicy.DEFAULT;
     private AppInputProfile appInputProfile = AppInputProfile.STANDARD;
@@ -97,11 +98,14 @@ public final class S3KeyboardService extends InputMethodService {
     @Override
     public View onCreateInputView() {
         dismissPreviewPopup();
+        xrInputEnabled = XrInputMode.enabled(this);
         settings = withSessionRuntimeState(KeyboardPreferences.load(this));
-        layoutProfiles = KeyboardPreferences.loadLayoutProfiles(this);
-        transparentOverlayInputEnabled = KeyboardPreferences.loadTransparentOverlayInputEnabled(this);
+        layoutProfiles = XrInputMode.profiles(KeyboardPreferences.loadLayoutProfiles(this),
+                xrInputEnabled, editorPolicy);
+        transparentOverlayInputEnabled = !xrInputEnabled
+                && KeyboardPreferences.loadTransparentOverlayInputEnabled(this);
         transparentOverlayStyle = KeyboardPreferences.loadTransparentOverlayStyle(this);
-        watchRadialInputEnabled = KeyboardPreferences.loadWatchRadialInputEnabled(this);
+        watchRadialInputEnabled = !xrInputEnabled && KeyboardPreferences.loadWatchRadialInputEnabled(this);
         aiTextActionSettings = KeyboardPreferences.loadAiTextActionSettings(this);
 
         clipboardPanelController = new ClipboardPanelController(
@@ -127,7 +131,9 @@ public final class S3KeyboardService extends InputMethodService {
         inputContentContainer = mainContainer;
 
         inputView = new HangulKeyboardView(this);
+        inputView.setXrInputEnabled(xrInputEnabled);
         inputView.setKeyboardSurface(editorPolicy.surface);
+        inputView.setLayoutProfiles(layoutProfiles);
         inputView.setSettings(settings);
         inputView.setTransparentOverlayPresentation(transparentOverlayInputEnabled);
         inputView.setTransparentOverlayStyle(transparentOverlayStyle);
@@ -171,8 +177,9 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public boolean onEvaluateFullscreenMode() {
-        return KeyboardPreferences.loadTransparentOverlayInputEnabled(this)
-                || KeyboardPreferences.loadWatchRadialInputEnabled(this);
+        return !XrInputMode.enabled(this)
+                && (KeyboardPreferences.loadTransparentOverlayInputEnabled(this)
+                || KeyboardPreferences.loadWatchRadialInputEnabled(this));
     }
 
     @Override
@@ -511,6 +518,7 @@ public final class S3KeyboardService extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
         super.onStartInput(attribute, restarting);
+        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();
         updateTransparentOverlayPresentation();
         loadSettingsForEditor(attribute);
         updateToolbarVisibility();
@@ -1191,7 +1199,7 @@ public final class S3KeyboardService extends InputMethodService {
     private void loadSettingsForEditor(EditorInfo info) {
         KeyboardSettings storedSettings = KeyboardPreferences.load(this);
 
-        layoutProfiles = KeyboardPreferences.loadLayoutProfiles(this);
+        xrInputEnabled = XrInputMode.enabled(this);
         boolean remotePackageMatched = KeyboardPreferences.shouldAutoEnableRemoteMode(
                 this,
                 AppPackageCatalog.normalizePackageName(info == null ? null : info.packageName));
@@ -1203,6 +1211,8 @@ public final class S3KeyboardService extends InputMethodService {
                 ImeActionLabelResolver.resolve(info).label(this));
         enterAction = session.enterAction;
         editorPolicy = session.editorPolicy;
+        layoutProfiles = XrInputMode.profiles(KeyboardPreferences.loadLayoutProfiles(this),
+                xrInputEnabled, editorPolicy);
         currentEditorPackageName = session.packageName;
         appInputProfile = session.appInputProfile;
         remoteModeAutoActivated = session.remoteModeAutoActivated;
@@ -1265,6 +1275,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public void onFinishInputView(boolean finishingInput) {
+        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();
         super.onFinishInputView(finishingInput);
     }
 
@@ -2149,6 +2160,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     private void applyCurrentSettingsToInputView() {
         if (inputView != null) {
+            inputView.setXrInputEnabled(xrInputEnabled);
             inputView.setKeyboardSurface(editorPolicy.surface);
             inputView.setLayoutProfiles(layoutProfiles);
             inputView.setSettings(settings);
@@ -2168,10 +2180,11 @@ public final class S3KeyboardService extends InputMethodService {
     }
 
     private void updateTransparentOverlayPresentation() {
-        transparentOverlayInputEnabled =
-                KeyboardPreferences.loadTransparentOverlayInputEnabled(this);
+        xrInputEnabled = XrInputMode.enabled(this);
+        transparentOverlayInputEnabled = !xrInputEnabled
+                && KeyboardPreferences.loadTransparentOverlayInputEnabled(this);
         transparentOverlayStyle = KeyboardPreferences.loadTransparentOverlayStyle(this);
-        watchRadialInputEnabled = KeyboardPreferences.loadWatchRadialInputEnabled(this);
+        watchRadialInputEnabled = !xrInputEnabled && KeyboardPreferences.loadWatchRadialInputEnabled(this);
         aiTextActionSettings = KeyboardPreferences.loadAiTextActionSettings(this);
         if (transparentOverlayStyle == TransparentOverlayStyle.EXTREME_FLOATING) {
             dismissPreviewPopup();

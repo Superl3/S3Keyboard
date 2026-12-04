@@ -1,5 +1,12 @@
 # Current Agent Handoff
 
+## 2026-12-03 Android XR IME alpha (experimental branch)
+
+See [Android XR IME](android-xr-ime.md) for the standard system IME approach,
+runtime settings, input semantics and AURA device verification gates.
+Pure direction classifier unit tests added; device runtime is NOT_EXERCISED.
+This isolated feature does not change the Hangul automata or mobile layouts.
+
 Updated: 2026-09-07 KST
 Repository: `C:\Users\bug95\Documents\Codex\2026-05-19\mimic-apk-ux`
 Branch: `main`
