@@ -913,6 +913,45 @@ final class KeyboardPreferences {
         saveString(context, "xr_input_mode", mode.preferenceValue);
     }
 
+    static boolean loadXrFloatingPanelEnabled(Context context) {
+        return prefs(context).getBoolean("xr_floating_panel", false);
+    }
+
+    static void saveXrFloatingPanelEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_floating_panel", enabled);
+    }
+
+    static int loadXrPanelWidthPercent(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_width_percent",
+                XrPanelGeometry.DEFAULT_WIDTH_PERCENT), XrPanelGeometry.MIN_WIDTH_PERCENT,
+                XrPanelGeometry.MAX_WIDTH_PERCENT);
+    }
+
+    static int loadXrPanelHeightDp(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_height_dp",
+                XrPanelGeometry.DEFAULT_HEIGHT_DP), XrPanelGeometry.MIN_HEIGHT_DP,
+                XrPanelGeometry.MAX_HEIGHT_DP);
+    }
+
+    static int loadXrPanelX(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_x", XrPanelGeometry.DEFAULT_X), 0, 1000);
+    }
+
+    static int loadXrPanelY(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_y", XrPanelGeometry.DEFAULT_Y), 0, 1000);
+    }
+
+    static void saveXrPanelGeometry(Context context, int widthPercent, int heightDp, int x, int y) {
+        prefs(context).edit()
+                .putInt("xr_panel_width_percent", XrPanelGeometry.clamp(widthPercent,
+                        XrPanelGeometry.MIN_WIDTH_PERCENT, XrPanelGeometry.MAX_WIDTH_PERCENT))
+                .putInt("xr_panel_height_dp", XrPanelGeometry.clamp(heightDp,
+                        XrPanelGeometry.MIN_HEIGHT_DP, XrPanelGeometry.MAX_HEIGHT_DP))
+                .putInt("xr_panel_x", XrPanelGeometry.clamp(x, 0, 1000))
+                .putInt("xr_panel_y", XrPanelGeometry.clamp(y, 0, 1000))
+                .apply();
+    }
+
     static boolean loadTransparentOverlayInputEnabled(Context context) {
         return prefs(context).getBoolean(
                 TRANSPARENT_OVERLAY_INPUT_ENABLED,

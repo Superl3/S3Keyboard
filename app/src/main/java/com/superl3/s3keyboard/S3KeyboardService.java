@@ -54,6 +54,7 @@ public final class S3KeyboardService extends InputMethodService {
     private HangulKeyboardView inputView;
     private WatchRadialKeyboardView watchRadialInputView;
     private FrameLayout inputRoot;
+    private XrFloatingImeRoot xrImeRoot;
     private LinearLayout inputContentContainer;
     private View clipboardOverlayView;
     private final int[] touchRegionLocation = new int[2];
@@ -122,7 +123,8 @@ public final class S3KeyboardService extends InputMethodService {
                     updateShiftStateView();
                 });
 
-        inputRoot = new FrameLayout(this);
+        xrImeRoot = new XrFloatingImeRoot(this);
+        inputRoot = xrImeRoot;
         inputRoot.setBackgroundColor(Color.TRANSPARENT);
         inputRoot.setClipChildren(false);
         inputRoot.setClipToPadding(false);
@@ -162,6 +164,8 @@ public final class S3KeyboardService extends InputMethodService {
         mainContainer.addView(keyboardSurfaceContainer, SettingsRowBuilder.matchWrap());
 
         inputRoot.addView(mainContainer, SettingsRowBuilder.frameMatchWrap());
+        xrImeRoot.bindPanel(mainContainer, inputView);
+        updateXrPanelPresentation();
 
         clipboardOverlayView = clipboardPanelController.createOverlayView();
         inputRoot.addView(clipboardOverlayView, clipboardPanelController.overlayLayoutParams());
@@ -206,7 +210,7 @@ public final class S3KeyboardService extends InputMethodService {
     @Override
     public void onComputeInsets(Insets outInsets) {
         super.onComputeInsets(outInsets);
-        if (transparentOverlayInputEnabled || watchRadialInputEnabled) {
+        if (transparentOverlayInputEnabled || watchRadialInputEnabled || xrPanelFloating()) {
             // Fullscreen prevents legacy adjustResize. Only visible IME controls consume touch;
             // host-app controls remain interactive through the rest of the transparent window.
             View decorView = getWindow().getWindow().getDecorView();
@@ -247,11 +251,23 @@ public final class S3KeyboardService extends InputMethodService {
     }
 
     private void requestOverlayTouchableRegionUpdate() {
-        if (inputRoot == null || (!transparentOverlayInputEnabled && !watchRadialInputEnabled)) {
+        if (inputRoot == null || (!transparentOverlayInputEnabled && !watchRadialInputEnabled
+                && !xrPanelFloating())) {
             return;
         }
         inputRoot.requestLayout();
         inputRoot.requestApplyInsets();
+    }
+
+    private boolean xrPanelFloating() {
+        return xrImeRoot != null && xrImeRoot.isFloatingEnabled();
+    }
+
+    private void updateXrPanelPresentation() {
+        if (xrImeRoot == null) return;
+        xrImeRoot.setFloatingEnabled(xrInputEnabled && !settings.remoteModeEnabled
+                && KeyboardPreferences.loadXrFloatingPanelEnabled(this));
+        xrImeRoot.reloadGeometry();
     }
 
     private void initializePanelControllers() {
@@ -353,14 +369,14 @@ public final class S3KeyboardService extends InputMethodService {
                     : settings.visualEffects;
             Log.d(
                     "S3KeyboardBlur",
-                    "service allow=" + (!transparentOverlayInputEnabled && !watchRadialInputEnabled)
+                    "service allow=" + (!transparentOverlayInputEnabled && !watchRadialInputEnabled && !xrPanelFloating())
                             + " enabled=" + effects.blurEnabled
                             + " radiusDp=" + effects.blurRadiusDp);
         }
         boolean applied = ImeWindowBlurController.apply(
                 window,
                 settings == null ? KeyboardVisualEffects.DEFAULT : settings.visualEffects,
-                !transparentOverlayInputEnabled && !watchRadialInputEnabled,
+                !transparentOverlayInputEnabled && !watchRadialInputEnabled && !xrPanelFloating(),
                 getResources().getDisplayMetrics().density);
         if (inputView != null) {
             inputView.setSystemBlurApplied(applied);
@@ -2169,6 +2185,7 @@ public final class S3KeyboardService extends InputMethodService {
             inputView.setTransparentOverlayStyle(transparentOverlayStyle);
             updateShiftStateView();
         }
+        updateXrPanelPresentation();
         applyImeWindowBlur();
         if (watchRadialInputView != null) {
             watchRadialInputView.setSettings(settings);

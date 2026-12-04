@@ -9,6 +9,21 @@ final class XrFloatingKeyGeometry {
     static final float KEY_SCALE = 1.22f;
     static final float MARGIN_DP = 6f;
 
+    // Keep the foreground motion on the classified axis, never the raw diagonal.
+    static float axisX(GestureAction action, float dx) {
+        if (!Float.isFinite(dx)) return 0f;
+        if (action == GestureAction.LEFT) return Math.min(0f, dx);
+        if (action == GestureAction.RIGHT) return Math.max(0f, dx);
+        return 0f;
+    }
+
+    static float axisY(GestureAction action, float dy) {
+        if (!Float.isFinite(dy)) return 0f;
+        if (action == GestureAction.UP) return Math.min(0f, dy);
+        if (action == GestureAction.DOWN) return Math.max(0f, dy);
+        return 0f;
+    }
+
     static float size(float original, float available, float density, float maxDp) {
         float margin = MARGIN_DP * density;
         float desired = Math.max(64f * density, Math.min(original * KEY_SCALE, maxDp * density));

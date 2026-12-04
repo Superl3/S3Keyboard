@@ -733,4 +733,11 @@
     <string name="xr_input_on">XR 핀치 모드 켜기</string>
     <string name="xr_input_off">일반 터치 모드</string>
     <string name="xr_input_body">XR 공간에서 키를 가리키고 핀치하거나, 핀치한 채 방향을 움직인 후 놓으세요. 변경 후 키보드를 닫고 다시 여세요. Puck 터치패드의 절대 좌표는 사용하지 않습니다.</string>
+    <string name="xr_panel_enabled">XR 플로팅 키보드</string>
+    <string name="xr_panel_body">XR 모드에서만 적용됩니다. 아래 손잡이를 드래그해 이동하고 오른쪽 화살표로 크기를 조절하세요. 설정 변경 후 키보드를 닫았다 다시 여세요.</string>
+    <string name="xr_panel_width">키보드 폭: %1$d%%</string>
+    <string name="xr_panel_height">키보드 높이: %1$d dp</string>
+    <string name="xr_panel_reset">플로팅 위치 및 크기 초기화</string>
+    <string name="xr_panel_move">플로팅 키보드 이동</string>
+    <string name="xr_panel_resize">플로팅 키보드 크기 조절</string>
 </resources>

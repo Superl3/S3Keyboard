@@ -1055,13 +1055,13 @@ public final class HangulKeyboardView extends View
                 float dx = event.getX(moveIndex) - xrDownX;
                 float dy = event.getY(moveIndex) - xrDownY;
                 GestureAction next = xrGesture.update(dx, dy);
-                float displayDx = Float.isFinite(dx) ? dx : xrDragX;
-                float displayDy = Float.isFinite(dy) ? dy : xrDragY;
+                float displayDx = XrFloatingKeyGeometry.axisX(next, dx);
+                float displayDy = XrFloatingKeyGeometry.axisY(next, dy);
                 if (next != xrSelection || displayDx != xrDragX || displayDy != xrDragY) {
                     xrSelection = next;
                     xrDragX = displayDx;
                     xrDragY = displayDy;
-                    // Invalidate even when the direction is unchanged: the cap follows the hand.
+                    // Only the classified axis moves; changes along it stay responsive.
                     invalidate();
                 }
                 return true;

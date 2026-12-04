@@ -2,6 +2,10 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.4 constrains foreground key motion to its classified cardinal axis and
+adds an optional movable/resizable XR panel with independent saved geometry,
+IME touchable-region insets and a docked fallback. No XR compositor or global
+overlay permission is used. Alpha.3 CI run 47251042955 succeeded.
 Alpha.3 updates the one-finger source-contract test after CI run 47249606283:
 SDK setup and Java compilation passed, 812/813 tests passed; the sole failure
 was the outdated exact count of gesture-cancellation call sites at line 1529.
