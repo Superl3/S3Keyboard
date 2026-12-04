@@ -1,9 +1,6 @@
 package com.superl3.s3keyboard;
 
-/**
- * Single anchored XR pinch. Preview before the threshold; commit exactly once,
- * immediately on a valid directional crossing or on a stationary release.
- */
+/** Anchored pinch; only a strict, mapped cardinal crossing commits immediately. */
 final class XrPinchGesture {
     static final int MIN_DISTANCE_PERCENT = 60;
     static final int MAX_DISTANCE_PERCENT = 150;
@@ -12,6 +9,12 @@ final class XrPinchGesture {
     private static final float PREVIEW_RATIO = 0.40f;
     private static final float RETURN_RATIO = 0.28f;
     private final float threshold;
+    private final boolean adaptive;
+    private final boolean deadZone;
+    private final boolean sticky;
+    private float effectiveThreshold;
+    private float lastX, lastY, noise;
+    private float visualGain = 1f;
     private GestureAction selected = GestureAction.TAP;
     private boolean crossedThreshold;
     private boolean invalid;
@@ -19,7 +22,15 @@ final class XrPinchGesture {
     private float progress;
 
     XrPinchGesture(float threshold) {
+        this(threshold, false, false, false);
+    }
+
+    XrPinchGesture(float threshold, boolean adaptive, boolean deadZone, boolean sticky) {
         this.threshold = Math.max(1f, threshold);
+        this.effectiveThreshold = this.threshold;
+        this.adaptive = adaptive;
+        this.deadZone = deadZone;
+        this.sticky = sticky;
     }
 
     static float thresholdPx(float keyShortSidePx, float density) {
@@ -47,6 +58,50 @@ final class XrPinchGesture {
 
     GestureAction selection() { return selected; }
     float progress() { return progress; }
+    float effectiveThreshold() { return effectiveThreshold; }
+    float visualGain() { return visualGain; }
+
+    private static float clamp01(float value) {
+        return Math.max(0f, Math.min(1f, value));
+    }
+
+    private void adapt(float dx, float dy, float major, float minor) {
+        if (!adaptive) return;
+        // Excess path length estimates reversals/lateral wandering, not speed.
+        // Normalize by key-relative distance rather than event count or density.
+        double step = Math.hypot((double) dx - lastX, (double) dy - lastY);
+        double outward = Math.max(0d, Math.hypot(dx, dy) - Math.hypot(lastX, lastY));
+        double excess = Math.max(0d, step - outward);
+        noise = clamp01((float) (noise + (excess - 0.25d * outward) / threshold));
+        lastX = dx;
+        lastY = dy;
+        float confidence = major >= threshold * PREVIEW_RATIO ? 1f - minor / major : 0f;
+        float scale = 1f + 0.20f * noise - 0.12f * confidence * (1f - noise);
+        effectiveThreshold = threshold * Math.max(0.88f, Math.min(1.20f, scale));
+    }
+
+    private static float along(GestureAction direction, float x, float y) {
+        if (direction == GestureAction.RIGHT) return x;
+        if (direction == GestureAction.LEFT) return -x;
+        if (direction == GestureAction.DOWN) return y;
+        if (direction == GestureAction.UP) return -y;
+        return 0f;
+    }
+
+    private static float across(GestureAction direction, float x, float y) {
+        return direction == GestureAction.LEFT || direction == GestureAction.RIGHT
+                ? Math.abs(y) : Math.abs(x);
+    }
+
+    private boolean keepPreview(float dx, float dy, int mappedMask, GestureAction raw) {
+        if (!isDirectional(selected) || !supports(mappedMask, selected)) return false;
+        float forward = along(selected, dx, dy);
+        if (forward < effectiveThreshold * RETURN_RATIO) return false;
+        if (raw == selected) return deadZone || sticky;
+        // Only an ambiguous direction may retain a previous preview; never an
+        // opposite or clearly different axis, and never use this to commit.
+        return sticky && raw == null && across(selected, dx, dy) <= forward * DOMINANCE;
+    }
 
     /** Returns a commit once, never a preview action. Null means no output. */
     GestureAction move(float dx, float dy, int mappedMask) {
@@ -55,35 +110,46 @@ final class XrPinchGesture {
             invalid = true;
             selected = null;
             progress = 0f;
+            visualGain = 0f;
             return null;
         }
-        float ax = Math.abs(dx);
-        float ay = Math.abs(dy);
+        float ax = Math.abs(dx), ay = Math.abs(dy);
         float distance = Math.max(ax, ay);
-        crossedThreshold |= distance >= threshold;
-        progress = Math.min(1f, distance / threshold);
-        if (distance < threshold * RETURN_RATIO) {
+        adapt(dx, dy, distance, Math.min(ax, ay));
+        crossedThreshold |= distance >= effectiveThreshold;
+        progress = Math.min(1f, distance / effectiveThreshold);
+        // Spatial soft knee only. No time filter, queue, or delayed commit.
+        float ramp = clamp01((progress - RETURN_RATIO) / (0.55f - RETURN_RATIO));
+        visualGain = deadZone ? ramp * ramp * (3f - 2f * ramp) : 1f;
+        if (distance < effectiveThreshold * RETURN_RATIO) {
             selected = crossedThreshold ? null : GestureAction.TAP;
             return null;
         }
+
         GestureAction direction = null;
         if (ax >= ay * DOMINANCE) direction = dx < 0 ? GestureAction.LEFT : GestureAction.RIGHT;
         else if (ay >= ax * DOMINANCE) direction = dy < 0 ? GestureAction.UP : GestureAction.DOWN;
-        if (distance >= threshold * PREVIEW_RATIO) {
+
+        if (distance >= effectiveThreshold) {
+            // Preview hysteresis must never turn a diagonal into a commit.
             selected = supports(mappedMask, direction) ? direction : null;
-        } else if (selected != direction) {
-            selected = crossedThreshold ? null : GestureAction.TAP;
+            if (selected != null) {
+                finished = true;
+                return selected;
+            }
+            return null;
         }
-        if (distance >= threshold && supports(mappedMask, direction)) {
-            finished = true;
-            return direction;
+        if (distance >= effectiveThreshold * PREVIEW_RATIO) {
+            if (supports(mappedMask, direction)) selected = direction;
+            else if (!keepPreview(dx, dy, mappedMask, direction)) selected = null;
+        } else if (!keepPreview(dx, dy, mappedMask, direction) && selected != direction) {
+            selected = crossedThreshold ? null : GestureAction.TAP;
         }
         return null;
     }
 
     GestureAction release(float dx, float dy, long heldMs, boolean longPressEnabled, int mappedMask) {
         if (finished) return null;
-        // Some input sources deliver final displacement only in ACTION_UP.
         GestureAction direction = move(dx, dy, mappedMask);
         if (direction != null) return direction;
         finished = true;

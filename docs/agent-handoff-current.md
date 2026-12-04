@@ -2,6 +2,14 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.6 enables independently configurable adaptive distance (88–120% of
+base), gap-only magnetic focus (14dp default; key-size cap and hover
+hysteresis), spatial dead-zone smoothing and sticky directional preview.
+Strict raw-coordinate cardinal commit, one-shot consumption, and direct
+visual-hit precedence remain unchanged. No automatic snapping to command
+keys. Added 13 focused JVM tests for adaptive motion, preview stability,
+fixed-mode fallback and gap resolution. Alpha.5 CI run 47274894196 succeeded.
+AURA-specific real input quality and calibration remain NOT_EXERCISED.
 Alpha.5 commits a mapped cardinal crossing immediately, while a stationary
 pinch release commits the center (optional legacy long press). One-shot
 state and batched MotionEvent history prevent duplicate release output.

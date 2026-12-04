@@ -26,14 +26,37 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   An already-committed character is not rolled back by a later cancel.
   Center release is the default even after a hold. Optional existing mapped
   long-press commands (650ms, stationary release) can be enabled in settings.
-- The XR direction distance is independently adjustable from 60–150% of the
-  previous key-size-based threshold (default 100%, minimum 8dp).
+- The XR base direction distance is independently adjustable from 60–150% of
+  the previous key-size-based threshold (default 100%, base minimum 8dp).
+- Four XR-only stability options are independently enabled by default and can
+  be disabled in Android/IME settings:
+  - Adaptive threshold: bounded to 88–120% of the configured base. Clear
+    straight movement lowers distance; excess path length (backtracking and
+    lateral wandering) raises it. It is normalized by base distance, not
+    sample count or movement speed. No cross-session learning, text collection,
+    extra timers, or temporal smoothing is used.
+  - Magnetic focus: direct visual hits always win. Only gaps inside the IME
+    viewport can snap to eligible text/vowel keys. Radius defaults to 14dp,
+    adjustable 6–32dp, capped per key to 25% of its short side. A previous
+    hover within the radius may win by at most 2dp. Delete, enter and other
+    command keys require direct hits. Hover and initial pinch use the same
+    resolver; the chosen key and raw gesture origin remain fixed until commit.
+  - Dead-zone smoothing: a spatial smoothstep ramp between 28% and 55% of
+    effective distance reduces small foreground-key motion. Center/preview
+    hysteresis does not filter or delay the actual commit coordinates.
+  - Sticky direction: retain a mapped cardinal preview through mild diagonal
+    ambiguity below threshold, but switch for a clear new direction. The
+    strict 1.18 axis-dominance rule still decides immediate commit. A diagonal
+    or unmapped crossing cannot commit via a stale preview.
+  These defaults are provisional until AURA testing; disabling all four
+  restores alpha.5 fixed-distance/direct-hit behavior.
 - While pressed, the entire rear keyboard recedes to 96% scale, 50% opacity
   and 47% RGB brightness; the original selected key is omitted. A single
   opaque enlarged key (122%, bounded to the IME viewport) follows the
   classified axis continuously, including moves within the same direction.
-  The orthogonal component is suppressed; center and ambiguous selection
-  return to the origin. The foreground shows the currently selected mapping,
+  The orthogonal component is suppressed; center and unresolved ambiguous
+  selection return to the origin (sticky preview may retain its axis below
+  threshold). The foreground shows the currently selected mapping,
   directional hints and a subtle threshold progress rail. Ambiguous/unmapped
   directions show a cancel mark. Optional Hide Rear skips drawing the entire
   keyboard canvas during a pinch (the floating panel grip is a separate view).
@@ -89,7 +112,12 @@ keyboard is dimmed or hidden (setting), the selected origin has no duplicate,
 the foreground key tracks only its preview axis, and progress is visible.
 Check confirmation restores the base keyboard without blocking a new pinch,
 including if the previous gesture was cancelled after commit. Test 60/100/150%
-distance. Enable floating panel and test moving,
+distance. Compare all four stability toggles independently: deliberate fast
+straight flicks, back-and-forth jitter, repeated identical samples, center
+dead-zone, diagonal preview versus strict commit, near-gap hover/pinch,
+direct hit precedence, and command-key near misses. Verify no extra commit
+on release after an assisted crossing and no effect in mobile Off mode.
+Enable floating panel and test moving,
 resizing, persistence, rotation, outside-panel application touch, and no editor
 resize; verify the grip does not emit a character. Confirm docked/mobile Off behavior.
 

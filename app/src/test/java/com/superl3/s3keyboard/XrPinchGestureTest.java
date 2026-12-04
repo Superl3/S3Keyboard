@@ -97,4 +97,86 @@ public class XrPinchGestureTest {
         assertEquals(36f, XrPinchGesture.thresholdPx(100f, 1f, 150), 0.001f);
         assertEquals(8f, XrPinchGesture.thresholdPx(10f, 1f, 0), 0.001f);
     }
+
+    @Test public void adaptiveClearAxisCommitsEarlyWithoutSpeedPenalty() {
+        XrPinchGesture g = new XrPinchGesture(20, true, true, true);
+        assertNull(g.move(8, 0, ALL));
+        assertEquals(17.6f, g.effectiveThreshold(), 0.001f);
+        assertEquals(GestureAction.RIGHT, g.move(18, 0, ALL));
+        assertNull(g.release(0, 0, 100, false, ALL));
+        assertEquals(GestureAction.RIGHT,
+                new XrPinchGesture(20, true, true, true).move(18, 0, ALL));
+    }
+
+    @Test public void adaptiveBacktrackingRaisesThresholdAndRecovers() {
+        XrPinchGesture g = new XrPinchGesture(20, true, true, true);
+        for (int i = 0; i < 5; i++) {
+            assertNull(g.move(5, 0, ALL));
+            assertNull(g.move(-5, 0, ALL));
+        }
+        assertNull(g.move(20, 0, ALL));
+        assertTrue(g.effectiveThreshold() > 20f);
+        assertTrue(g.effectiveThreshold() <= 24.001f);
+        assertEquals(GestureAction.RIGHT, g.move(25, 0, ALL));
+        assertNull(g.release(0, 0, 100, false, ALL));
+    }
+
+    @Test public void stationarySamplesDoNotChangeAdaptiveDistance() {
+        XrPinchGesture g = new XrPinchGesture(20, true, true, true);
+        assertNull(g.move(12, 1, ALL));
+        float threshold = g.effectiveThreshold();
+        for (int i = 0; i < 30; i++) assertNull(g.move(12, 1, ALL));
+        assertEquals(threshold, g.effectiveThreshold(), 0.001f);
+    }
+
+    @Test public void deadZoneHasSpatialRampAndKeepsCenterTap() {
+        XrPinchGesture g = new XrPinchGesture(20, false, true, false);
+        assertNull(g.move(4, 1, ALL));
+        assertEquals(0f, g.visualGain(), 0.001f);
+        assertEquals(GestureAction.TAP, g.selection());
+        assertNull(g.move(8, 0, ALL));
+        assertEquals(GestureAction.RIGHT, g.selection());
+        assertTrue(g.visualGain() > 0f && g.visualGain() < 1f);
+        assertNull(g.move(7, 0, ALL));
+        assertEquals(GestureAction.RIGHT, g.selection());
+        assertNull(g.move(4, 0, ALL));
+        assertEquals(GestureAction.TAP, g.selection());
+        assertEquals(GestureAction.TAP, g.release(4, 0, 100, false, ALL));
+    }
+
+    @Test public void stickyPreviewNeverCommitsAmbiguousCrossing() {
+        XrPinchGesture g = new XrPinchGesture(20, false, true, true);
+        assertNull(g.move(12, 1, ALL));
+        assertNull(g.move(12, 12, ALL));
+        assertEquals(GestureAction.RIGHT, g.selection());
+        assertNull(g.move(22, 22, ALL));
+        assertNull(g.selection());
+        assertNull(g.release(0, 0, 100, false, ALL));
+    }
+
+    @Test public void stickyPreviewAllowsClearDirectionChange() {
+        XrPinchGesture g = new XrPinchGesture(20, false, true, true);
+        assertNull(g.move(12, 1, ALL));
+        assertNull(g.move(1, -13, ALL));
+        assertEquals(GestureAction.UP, g.selection());
+        assertEquals(GestureAction.UP, g.move(1, -21, ALL));
+    }
+
+    @Test public void stickyDoesNotOverrideUnmappedOrOppositeDirection() {
+        int mask = XrPinchGesture.bit(GestureAction.TAP) | XrPinchGesture.bit(GestureAction.RIGHT);
+        XrPinchGesture g = new XrPinchGesture(20, false, true, true);
+        assertNull(g.move(12, 1, mask));
+        assertNull(g.move(-13, 0, mask));
+        assertNull(g.selection());
+        assertNull(g.move(-23, 0, mask));
+        assertNull(g.release(0, 0, 100, false, mask));
+    }
+
+    @Test public void disabledOptionsPreserveFixedThreshold() {
+        XrPinchGesture g = new XrPinchGesture(20, false, false, false);
+        assertNull(g.move(19, 0, ALL));
+        assertEquals(20f, g.effectiveThreshold(), 0.001f);
+        assertEquals(1f, g.visualGain(), 0.001f);
+        assertEquals(GestureAction.RIGHT, g.move(20, 0, ALL));
+    }
 }

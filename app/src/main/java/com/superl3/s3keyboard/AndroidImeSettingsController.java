@@ -27,6 +27,12 @@ final class AndroidImeSettingsController {
     private CheckBox xrHideRearCheck;
     private CheckBox xrSoundCheck;
     private CheckBox xrLongPressCheck;
+    private CheckBox xrAdaptiveCheck;
+    private CheckBox xrMagneticCheck;
+    private SeekBar xrMagneticSlider;
+    private TextView xrMagneticLabel;
+    private CheckBox xrDeadZoneCheck;
+    private CheckBox xrStickyCheck;
 
     AndroidImeSettingsController(
             Activity activity,
@@ -85,6 +91,27 @@ final class AndroidImeSettingsController {
                     updateXrLabels();
                 });
         SettingsRowBuilder.bodyLabelRow(activity, root, R.string.xr_distance_body, 4);
+        xrAdaptiveCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_adaptive_threshold,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrAdaptiveThreshold(activity, enabled));
+        xrMagneticCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_magnetic_focus,
+                8, () -> !syncingXr, enabled -> {
+                    KeyboardPreferences.saveXrMagneticFocus(activity, enabled);
+                    sync();
+                });
+        xrMagneticLabel = SettingsRowBuilder.valueLabel(activity);
+        xrMagneticSlider = SettingsRowBuilder.seekBarRow(activity, root, xrMagneticLabel,
+                XrMagneticFocus.MAX_RADIUS_DP - XrMagneticFocus.MIN_RADIUS_DP, 4,
+                () -> !syncingXr && KeyboardPreferences.loadXrMagneticFocus(activity), progress -> {
+                    KeyboardPreferences.saveXrMagneticRadiusDp(activity,
+                            progress + XrMagneticFocus.MIN_RADIUS_DP);
+                    updateXrLabels();
+                });
+        SettingsRowBuilder.bodyLabelRow(activity, root, R.string.xr_magnetic_body, 4);
+        xrDeadZoneCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_dead_zone,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrDeadZone(activity, enabled));
+        xrStickyCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_sticky_direction,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrStickyDirection(activity, enabled));
+        SettingsRowBuilder.bodyLabelRow(activity, root, R.string.xr_stability_body, 4);
         xrHideRearCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_hide_rear,
                 8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrHideRear(activity, enabled));
         xrSoundCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_direction_sound,
@@ -146,6 +173,16 @@ final class AndroidImeSettingsController {
                 xrSoundCheck.setChecked(KeyboardPreferences.loadXrSoundEnabled(activity));
                 xrLongPressCheck.setChecked(KeyboardPreferences.loadXrLongPressEnabled(activity));
             }
+            if (xrAdaptiveCheck != null) {
+                xrAdaptiveCheck.setChecked(KeyboardPreferences.loadXrAdaptiveThreshold(activity));
+                boolean magnetic = KeyboardPreferences.loadXrMagneticFocus(activity);
+                xrMagneticCheck.setChecked(magnetic);
+                xrMagneticSlider.setEnabled(magnetic);
+                xrMagneticSlider.setProgress(KeyboardPreferences.loadXrMagneticRadiusDp(activity)
+                        - XrMagneticFocus.MIN_RADIUS_DP);
+                xrDeadZoneCheck.setChecked(KeyboardPreferences.loadXrDeadZone(activity));
+                xrStickyCheck.setChecked(KeyboardPreferences.loadXrStickyDirection(activity));
+            }
             if (xrFloatCheck != null) {
                 boolean enabled = KeyboardPreferences.loadXrFloatingPanelEnabled(activity);
                 xrFloatCheck.setChecked(enabled);
@@ -168,6 +205,10 @@ final class AndroidImeSettingsController {
         if (xrDistanceLabel != null) {
             xrDistanceLabel.setText(activity.getString(R.string.xr_distance_percent,
                     KeyboardPreferences.loadXrDistancePercent(activity)));
+        }
+        if (xrMagneticLabel != null) {
+            xrMagneticLabel.setText(activity.getString(R.string.xr_magnetic_radius,
+                    KeyboardPreferences.loadXrMagneticRadiusDp(activity)));
         }
         if (xrWidthLabel == null || xrHeightLabel == null) return;
         xrWidthLabel.setText(activity.getString(R.string.xr_panel_width,

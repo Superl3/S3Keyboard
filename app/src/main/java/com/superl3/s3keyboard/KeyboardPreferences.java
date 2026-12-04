@@ -923,6 +923,48 @@ final class KeyboardPreferences {
                 XrPinchGesture.MIN_DISTANCE_PERCENT, XrPinchGesture.MAX_DISTANCE_PERCENT);
     }
 
+    static boolean loadXrAdaptiveThreshold(Context context) {
+        return prefs(context).getBoolean("xr_adaptive_threshold", true);
+    }
+
+    static void saveXrAdaptiveThreshold(Context context, boolean enabled) {
+        saveBoolean(context, "xr_adaptive_threshold", enabled);
+    }
+
+    static boolean loadXrMagneticFocus(Context context) {
+        return prefs(context).getBoolean("xr_magnetic_focus", true);
+    }
+
+    static void saveXrMagneticFocus(Context context, boolean enabled) {
+        saveBoolean(context, "xr_magnetic_focus", enabled);
+    }
+
+    static int loadXrMagneticRadiusDp(Context context) {
+        return clamp(prefs(context).getInt("xr_magnetic_radius_dp", XrMagneticFocus.DEFAULT_RADIUS_DP),
+                XrMagneticFocus.MIN_RADIUS_DP, XrMagneticFocus.MAX_RADIUS_DP);
+    }
+
+    static void saveXrMagneticRadiusDp(Context context, int radius) {
+        saveClampedInt(context, "xr_magnetic_radius_dp", radius,
+                XrMagneticFocus.MIN_RADIUS_DP, XrMagneticFocus.MAX_RADIUS_DP);
+    }
+
+    static boolean loadXrDeadZone(Context context) {
+        return prefs(context).getBoolean("xr_dead_zone_smoothing", true);
+    }
+
+    static void saveXrDeadZone(Context context, boolean enabled) {
+        saveBoolean(context, "xr_dead_zone_smoothing", enabled);
+    }
+
+    static boolean loadXrStickyDirection(Context context) {
+        return prefs(context).getBoolean("xr_sticky_direction", true);
+    }
+
+    static void saveXrStickyDirection(Context context, boolean enabled) {
+        saveBoolean(context, "xr_sticky_direction", enabled);
+    }
+
     static boolean loadXrHideRear(Context context) {
         return prefs(context).getBoolean("xr_hide_rear", false);
     }

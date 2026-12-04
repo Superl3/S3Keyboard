@@ -745,4 +745,11 @@
     <string name="xr_hide_rear">핀치 중 뒤쪽 키보드 완전히 숨기기</string>
     <string name="xr_direction_sound">방향 확정 시 시스템 클릭음</string>
     <string name="xr_long_press">제자리 길게 누르기 명령 허용 (650ms)</string>
+    <string name="xr_adaptive_threshold">XR 적응형 확정 거리</string>
+    <string name="xr_magnetic_focus">XR 자기 흡착 포커스</string>
+    <string name="xr_magnetic_radius">흡착 반경: 최대 %1$d dp</string>
+    <string name="xr_magnetic_body">키 사이의 빈 공간만 보정합니다. 실제 키를 가리킨 경우 그 키가 우선하며 삭제·엔터 등 명령 키는 자동 흡착하지 않습니다.</string>
+    <string name="xr_dead_zone">중앙 데드존 안정화</string>
+    <string name="xr_sticky_direction">방향 미리보기 안정화</string>
+    <string name="xr_stability_body">작은 흔들림과 애매한 방향에서 미리보기를 안정화합니다. 확정은 실제 상하좌우 이동에 즉시 반응합니다.</string>
 </resources>

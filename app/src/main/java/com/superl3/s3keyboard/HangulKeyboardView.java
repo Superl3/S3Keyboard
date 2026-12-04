@@ -180,6 +180,11 @@ public final class HangulKeyboardView extends View
     private boolean xrHideRear;
     private boolean xrSoundEnabled;
     private boolean xrLongPressEnabled;
+    private boolean xrAdaptiveThreshold;
+    private boolean xrMagneticFocus;
+    private boolean xrDeadZone;
+    private boolean xrStickyDirection;
+    private int xrMagneticRadiusDp = XrMagneticFocus.DEFAULT_RADIUS_DP;
     private int xrDistancePercent = XrPinchGesture.DEFAULT_DISTANCE_PERCENT;
     private static final long XR_CONFIRM_MS = 90L;
     private long xrConfirmUntil;
@@ -302,6 +307,11 @@ public final class HangulKeyboardView extends View
             xrSoundEnabled = KeyboardPreferences.loadXrSoundEnabled(getContext());
             xrLongPressEnabled = KeyboardPreferences.loadXrLongPressEnabled(getContext());
             xrDistancePercent = KeyboardPreferences.loadXrDistancePercent(getContext());
+            xrAdaptiveThreshold = KeyboardPreferences.loadXrAdaptiveThreshold(getContext());
+            xrMagneticFocus = KeyboardPreferences.loadXrMagneticFocus(getContext());
+            xrDeadZone = KeyboardPreferences.loadXrDeadZone(getContext());
+            xrStickyDirection = KeyboardPreferences.loadXrStickyDirection(getContext());
+            xrMagneticRadiusDp = KeyboardPreferences.loadXrMagneticRadiusDp(getContext());
         }
         clearRenderShaderCache();
         boolean rebuildRows = rows.isEmpty() || layoutModelChanged(previousSettings, this.settings);
@@ -1027,7 +1037,7 @@ public final class HangulKeyboardView extends View
         } else if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER
                 || event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
             // Hover is optional: some XR pointing sources expose only press/drag/release.
-            setXrHover(findDirectVisualKey(event.getX(), event.getY()));
+            if (xrGesture == null) setXrHover(findXrVisualKey(event.getX(), event.getY()));
         }
         return super.onHoverEvent(event) || xrHoverKey != null;
     }
@@ -1043,8 +1053,9 @@ public final class HangulKeyboardView extends View
         int index = event.getActionIndex();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                KeySlot target = findXrVisualKey(event.getX(index), event.getY(index));
                 clearXrGesture();
-                xrPressedKey = findDirectVisualKey(event.getX(index), event.getY(index));
+                xrPressedKey = target;
                 if (xrPressedKey == null) return false;
                 xrPointerId = event.getPointerId(index);
                 xrDownX = event.getX(index);
@@ -1054,7 +1065,8 @@ public final class HangulKeyboardView extends View
                 xrMappedMask = xrMappedActions(xrPressedKey.key);
                 xrGesture = new XrPinchGesture(XrPinchGesture.thresholdPx(
                         Math.min(bounds.width(), bounds.height()),
-                        getResources().getDisplayMetrics().density, xrDistancePercent));
+                        getResources().getDisplayMetrics().density, xrDistancePercent),
+                        xrAdaptiveThreshold, xrDeadZone, xrStickyDirection);
                 xrSelection = GestureAction.TAP;
                 invalidate();
                 return true;
@@ -1119,8 +1131,9 @@ public final class HangulKeyboardView extends View
             return true;
         }
         GestureAction next = xrGesture.selection();
-        float displayDx = XrFloatingKeyGeometry.axisX(next, dx);
-        float displayDy = XrFloatingKeyGeometry.axisY(next, dy);
+        float gain = xrGesture.visualGain();
+        float displayDx = XrFloatingKeyGeometry.axisX(next, dx) * gain;
+        float displayDy = XrFloatingKeyGeometry.axisY(next, dy) * gain;
         if (next != xrSelection || displayDx != xrDragX || displayDy != xrDragY
                 || oldProgress != xrGesture.progress()) {
             xrSelection = next;
@@ -5607,6 +5620,16 @@ public final class HangulKeyboardView extends View
                 englishMode ? 0f : dp(touchBias.yDp));
     }
 
+    private KeySlot findXrVisualKey(float x, float y) {
+        if (!Float.isFinite(x) || !Float.isFinite(y)
+                || x < 0f || y < 0f || x >= getWidth() || y >= getHeight()) return null;
+        KeySlot direct = findDirectVisualKey(x, y);
+        if (direct != null || !xrMagneticFocus) return direct;
+        float density = getResources().getDisplayMetrics().density;
+        return XrMagneticFocus.resolveGap(keySlots, xrHoverKey, x, y,
+                xrMagneticRadiusDp * density, 2f * density);
+    }
+
     private KeySlot findDirectVisualKey(float x, float y) {
         KeySlot best = null;
         float bestDistance = Float.MAX_VALUE;
@@ -6121,7 +6144,8 @@ public final class HangulKeyboardView extends View
         }
     }
 
-    static final class KeySlot implements TouchResolver.Target, DingulSlideIntentResolver.Target {
+    static final class KeySlot implements TouchResolver.Target, DingulSlideIntentResolver.Target,
+            XrMagneticFocus.Target {
         final GestureKey key;
         final RectF bounds;
         final RectF hitBounds;
@@ -6175,6 +6199,20 @@ public final class HangulKeyboardView extends View
 
         RectF visualBounds() {
             return resolvedVisualBounds;
+        }
+
+        @Override public float focusLeft() { return resolvedVisualBounds.left; }
+        @Override public float focusTop() { return resolvedVisualBounds.top; }
+        @Override public float focusRight() { return resolvedVisualBounds.right; }
+        @Override public float focusBottom() { return resolvedVisualBounds.bottom; }
+
+        @Override public boolean focusEligible() {
+            // Never snap a near miss to delete, enter, options, or other commands.
+            // Dingul vowel commands are ordinary text keys, not system actions.
+            String value = key == null ? null : key.tap;
+            return value != null && !value.isEmpty() && (!KeyboardCommands.isCommand(value)
+                    || KeyboardCommands.CMD_DINGUL_CENTER_VOWEL.equals(value)
+                    || KeyboardCommands.CMD_DINGUL_WIDE_VOWEL.equals(value));
         }
 
         private RectF calculateVisualBounds() {
