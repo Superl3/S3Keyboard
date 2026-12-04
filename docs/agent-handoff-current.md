@@ -2,6 +2,11 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.2 adds the receded half-transparent/darkened rear keyboard and a
+single opaque floating key that follows pointer displacement. Visual geometry
+is separate from the fixed gesture anchor and has focused unit tests.
+The prior CI run failed during SDK setup (obsolete `tools` package); the CI
+workflow now requests explicit platform/build tools.
 See [Android XR IME](android-xr-ime.md) for the standard system IME approach,
 runtime settings, input semantics and AURA device verification gates.
 Pure direction classifier unit tests added; device runtime is NOT_EXERCISED.

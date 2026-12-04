@@ -11,6 +11,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -172,7 +173,20 @@ public final class HangulKeyboardView extends View
     private float xrDownX;
     private float xrDownY;
     private long xrDownTime;
+    private float xrDragX;
+    private float xrDragY;
+    private final RectF xrFloatingBounds = new RectF();
     private final Paint xrPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint xrLegendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint xrBackgroundLayerPaint = createXrBackgroundLayerPaint();
+
+    private static Paint createXrBackgroundLayerPaint() {
+        Paint paint = new Paint();
+        paint.setAlpha(XrFloatingKeyGeometry.BACKGROUND_ALPHA);
+        // Multiply RGB independently of alpha; transparent pixels remain transparent.
+        paint.setColorFilter(new LightingColorFilter(0xff777777, 0));
+        return paint;
+    }
     private boolean showHangulConsonantSlideHints = true;
     private boolean showHangulVowelSlideHints = true;
     private boolean showSpacebarSlideHints = true;
@@ -563,20 +577,36 @@ public final class HangulKeyboardView extends View
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (xrGestureActive() && xrPressedKey != null) {
+            // Only the rear keyboard is composited at half opacity and darkened.
+            // The front key is drawn afterwards at full opacity. No window resizing.
+            int layer = canvas.saveLayer(0f, 0f, getWidth(), getHeight(), xrBackgroundLayerPaint);
+            canvas.scale(XrFloatingKeyGeometry.BACKGROUND_SCALE,
+                    XrFloatingKeyGeometry.BACKGROUND_SCALE,
+                    getWidth() * 0.5f, getHeight() * 0.5f);
+            drawKeyboardBase(canvas, xrPressedKey);
+            canvas.restoreToCount(layer);
+            drawXrFloatingKey(canvas);
+            return;
+        }
+        drawKeyboardBase(canvas, null);
+        drawOneFingerSelectionFeedback(canvas);
+        drawModeTransition(canvas);
+        drawDebugKeyBoundsOverlay(canvas);
+        drawXrHoverFeedback(canvas);
+        scheduleNextAnimationFrameIfNeeded();
+    }
+
+    private void drawKeyboardBase(Canvas canvas, KeySlot omittedKey) {
         drawKeyboardPanel(canvas);
         canvas.getClipBounds(drawClipScratch);
         float cullPad = renderDp(Math.max(6, settings.keyDepthDp + 4));
         for (KeySlot keySlot : keySlots) {
-            if (!intersectsDrawClip(keySlot.visualBounds(), cullPad)) {
+            if (keySlot == omittedKey || !intersectsDrawClip(keySlot.visualBounds(), cullPad)) {
                 continue;
             }
             drawKey(canvas, keySlot);
         }
-        drawOneFingerSelectionFeedback(canvas);
-        drawModeTransition(canvas);
-        drawDebugKeyBoundsOverlay(canvas);
-        drawXrFeedback(canvas);
-        scheduleNextAnimationFrameIfNeeded();
     }
 
     private boolean intersectsDrawClip(RectF bounds, float pad) {
@@ -1022,10 +1052,16 @@ public final class HangulKeyboardView extends View
                     clearXrGesture();
                     return true;
                 }
-                GestureAction next = xrGesture.update(
-                        event.getX(moveIndex) - xrDownX, event.getY(moveIndex) - xrDownY);
-                if (next != xrSelection) {
+                float dx = event.getX(moveIndex) - xrDownX;
+                float dy = event.getY(moveIndex) - xrDownY;
+                GestureAction next = xrGesture.update(dx, dy);
+                float displayDx = Float.isFinite(dx) ? dx : xrDragX;
+                float displayDy = Float.isFinite(dy) ? dy : xrDragY;
+                if (next != xrSelection || displayDx != xrDragX || displayDy != xrDragY) {
                     xrSelection = next;
+                    xrDragX = displayDx;
+                    xrDragY = displayDy;
+                    // Invalidate even when the direction is unchanged: the cap follows the hand.
                     invalidate();
                 }
                 return true;
@@ -1058,44 +1094,109 @@ public final class HangulKeyboardView extends View
         xrGesture = null;
         xrSelection = null;
         xrPointerId = -1;
+        xrDragX = 0f;
+        xrDragY = 0f;
         if (dirty) invalidate();
     }
 
-    private void drawXrFeedback(Canvas canvas) {
-        if (!xrGestureActive()) return;
-        KeySlot key = xrPressedKey != null ? xrPressedKey : xrHoverKey;
-        if (key == null) return;
-        RectF bounds = key.visualBounds();
+    private void drawXrHoverFeedback(Canvas canvas) {
+        if (!xrGestureActive() || xrHoverKey == null) return;
+        RectF bounds = xrHoverKey.visualBounds();
         xrPaint.setStyle(Paint.Style.STROKE);
         xrPaint.setStrokeWidth(dp(4));
         xrPaint.setColor(0xff101820);
         canvas.drawRoundRect(bounds, dp(8), dp(8), xrPaint);
         xrPaint.setStrokeWidth(dp(2));
-        xrPaint.setColor(xrPressedKey == null ? 0xffb6e8ff
-                : xrSelection == null ? 0xffffb45e : 0xff62d8ff);
+        xrPaint.setColor(0xffb6e8ff);
         canvas.drawRoundRect(bounds, dp(8), dp(8), xrPaint);
-        if (xrPressedKey == null || xrSelection == null || xrSelection == GestureAction.TAP) return;
-        String value = key.key.mappedValueFor(xrSelection);
-        if (value == null || KeyboardCommands.CMD_NOOP.equals(value)) return;
-        // Display the selected existing mapping on the anchored key (no extra IME row).
-        float x = bounds.centerX();
-        float y = bounds.centerY();
-        switch (xrSelection) {
-            case UP: y = bounds.top + bounds.height() * 0.22f; break;
-            case DOWN: y = bounds.bottom - bounds.height() * 0.22f; break;
-            case LEFT: x = bounds.left + bounds.width() * 0.22f; break;
-            case RIGHT: x = bounds.right - bounds.width() * 0.22f; break;
-            default: break;
-        }
-        float radius = Math.min(dp(17), Math.min(bounds.width(), bounds.height()) * 0.21f);
+    }
+
+    private void drawXrFloatingKey(Canvas canvas) {
+        KeySlot slot = xrPressedKey;
+        if (slot == null) return;
+        RectF original = slot.visualBounds();
+        float density = getDensity();
+        float width = XrFloatingKeyGeometry.size(original.width(), getWidth(), density, 148f);
+        float height = XrFloatingKeyGeometry.size(original.height(), getHeight(), density, 112f);
+        if (width <= 0f || height <= 0f) return;
+        float cx = XrFloatingKeyGeometry.center(original.centerX(), xrDragX, width, getWidth(), density);
+        float cy = XrFloatingKeyGeometry.center(original.centerY(), xrDragY, height, getHeight(), density);
+        RectF bounds = xrFloatingBounds;
+        bounds.set(cx - width * 0.5f, cy - height * 0.5f,
+                cx + width * 0.5f, cy + height * 0.5f);
+        GestureKey key = slot.key;
+        String value = xrSelection == null ? null : key.mappedValueFor(xrSelection);
+        boolean valid = value != null && !value.isEmpty() && !KeyboardCommands.CMD_NOOP.equals(value);
+        int accent = valid ? 0xff8edfff : 0xffffbf79;
+        float radius = Math.min(dp(12), Math.min(width, height) * 0.19f);
+
+        // A solid, high-contrast cap in front of the receded keyboard. Simulated
+        // depth only; the Android XR compositor still owns the actual 3D window.
         xrPaint.setStyle(Paint.Style.FILL);
-        xrPaint.setColor(0xff102a3a);
-        canvas.drawCircle(x, y, radius, xrPaint);
+        xrPaint.setColor(0x90101820);
+        canvas.drawRoundRect(bounds.left, bounds.top + dp(3), bounds.right,
+                bounds.bottom + dp(3), radius, radius, xrPaint);
+        xrPaint.setColor(0xff182b3b);
+        canvas.drawRoundRect(bounds, radius, radius, xrPaint);
         xrPaint.setStyle(Paint.Style.STROKE);
         xrPaint.setStrokeWidth(dp(2));
-        xrPaint.setColor(0xff62d8ff);
-        canvas.drawCircle(x, y, radius, xrPaint);
-        drawHint(canvas, key.key, value, x, y + dp(4), Math.min(dp(17), radius), 1.2f);
+        xrPaint.setColor(accent);
+        canvas.drawRoundRect(bounds, radius, radius, xrPaint);
+
+        float shortSide = Math.min(width, height);
+        float hintSize = Math.min(dp(16), shortSide * 0.19f);
+        drawXrFloatingLegend(canvas, key, GestureAction.UP, cx, bounds.top + height * 0.16f, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, GestureAction.DOWN, cx, bounds.bottom - height * 0.16f, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, GestureAction.LEFT, bounds.left + width * 0.16f, cy, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, GestureAction.RIGHT, bounds.right - width * 0.16f, cy, hintSize, accent);
+        if (valid) {
+            drawXrLegend(canvas, key, value, cx, cy,
+                    Math.min(dp(34), shortSide * 0.40f), width * 0.52f, 0xfff4fbff, true);
+        } else {
+            drawXrText(canvas, "\u00d7", cx, cy, Math.min(dp(30), shortSide * 0.38f),
+                    width * 0.52f, accent, true);
+        }
+    }
+
+    private void drawXrFloatingLegend(Canvas canvas, GestureKey key, GestureAction direction,
+            float x, float y, float size, int accent) {
+        String value = key.mappedValueFor(direction);
+        if (value == null || value.isEmpty() || KeyboardCommands.CMD_NOOP.equals(value)) return;
+        boolean selected = direction == xrSelection;
+        if (selected) {
+            xrPaint.setStyle(Paint.Style.FILL);
+            xrPaint.setColor(0xff34556a);
+            canvas.drawCircle(x, y, size * 0.85f, xrPaint);
+        }
+        drawXrLegend(canvas, key, value, x, y, size, size * 2f,
+                selected ? accent : 0xffa6bccb, selected);
+    }
+
+    private void drawXrLegend(Canvas canvas, GestureKey key, String value, float x, float y,
+            float size, float maxWidth, int color, boolean bold) {
+        int icon = KeyIcon.forCommand(value);
+        if (icon != KeyIcon.NONE) {
+            drawIconCentered(canvas, icon, x, y, Math.min(size, maxWidth), color);
+            return;
+        }
+        // Do not expose reserved phrase text or editor contents in the floating layer.
+        String label = isDingulVowelCommand(value) ? key.label
+                : KeyboardCommandLabels.labelFor(getContext(), value);
+        if (label != null) drawXrText(canvas, label, x, y, size, maxWidth, color, bold);
+    }
+
+    private void drawXrText(Canvas canvas, String text, float x, float y, float size,
+            float maxWidth, int color, boolean bold) {
+        xrLegendPaint.setColor(color);
+        xrLegendPaint.setTextAlign(Paint.Align.CENTER);
+        xrLegendPaint.setTypeface(Typeface.DEFAULT);
+        xrLegendPaint.setFakeBoldText(bold);
+        xrLegendPaint.setTextSize(size);
+        float measured = xrLegendPaint.measureText(text);
+        if (measured > maxWidth && measured > 0f) {
+            xrLegendPaint.setTextSize(size * maxWidth / measured);
+        }
+        canvas.drawText(text, x, y - textCenterOffset(xrLegendPaint), xrLegendPaint);
     }
 
     private boolean handlePointerDown(MotionEvent event, int pointerIndex) {

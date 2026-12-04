@@ -18,6 +18,15 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   little movement uses the center mapping. Directions can be corrected before
   release. Diagonal, unmapped, cancelled, or multi-pointer gestures do not commit.
   Stationary holds >=650ms use existing mapped long press, if present.
+- While pressed, the entire rear keyboard recedes to 96% scale, 50% opacity
+  and 47% RGB brightness; the original selected key is omitted. A single
+  opaque enlarged key (122%, bounded to the IME viewport) follows the
+  pointer delta continuously, including moves within the same direction.
+  The foreground shows the currently selected mapping and directional hints;
+  ambiguous or unmapped directions show a cancel mark. Release or cancel
+  restores the normal keyboard immediately. This is simulated depth inside
+  the existing IME canvas, not an independent spatial panel. Neither hit
+  testing nor gesture thresholds use the animated geometry.
 - Hover highlighting is best effort; the input path never requires hover.
   Hand/eye tracking APIs, absolute touchpad positions, accessibility services,
   global input interception and new permissions are deliberately absent.
@@ -47,7 +56,10 @@ Check that the system actually displays the third-party IME. Test center and
 all four directions, corrective movement, diagonal cancel, lost tracking,
 multi-hand interference, long press, Korean composition, English, language
 toggle, delete/space/enter, focus changes and secure/password fields.
-Try pointer/pinch with both hands independently. Confirm mobile Off behavior.
+Try pointer/pinch with both hands independently. During a press verify the rear
+keyboard is dimmed, the selected origin has no duplicate, the foreground key
+tracks movement even within one direction, remains fully visible at each edge,
+and release/cancel restores the keyboard. Confirm mobile Off behavior.
 
 If the IME is listed/selected but never shown, record Android XR build,
 input-method state and window/display policy (no personal input contents).
