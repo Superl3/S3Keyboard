@@ -1526,7 +1526,20 @@ public final class ProductionReadinessConfigTest {
         assertTrue(view.contains("if (!activeTouches.isEmpty()) {\n            clearTouchState();"));
         assertTrue(view.contains("emitValue(value);\n        if (!activeTouches.contains(state))"));
         assertTrue(view.contains("void cancelActiveGestureSession()"));
-        assertEquals(3, countOccurrences(service, "inputView.cancelActiveGestureSession();"));
+        // Keep the three original mobile cancellation sites; XR additionally
+        // clears a held pinch on input start and input-view finish.
+        assertEquals(3, countOccurrences(service,
+                "if (inputView != null) {\n            inputView.cancelActiveGestureSession();"));
+        assertEquals(2, countOccurrences(service,
+                "if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
+        assertEquals(5, countOccurrences(service, "inputView.cancelActiveGestureSession();"));
+        assertTrue(service.contains("super.onStartInput(attribute, restarting);\n"
+                + "        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
+        assertTrue(service.contains("public void onFinishInputView(boolean finishingInput) {\n"
+                + "        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
+        assertTrue(view.contains("if (xrInputEnabled || !activeTouches.isEmpty()) {\n"
+                + "            clearTouchState();"));
+        assertTrue(view.contains("private void clearTouchState() {\n        clearXrGesture();"));
         assertTrue(view.contains("SingleTapCommitModePolicy.selectedMoveDecision("));
         assertTrue(view.contains("handleOneFingerSelectedRelease("));
         assertTrue(view.contains("SingleTapCommitModePolicy.resolveSelectedRelease("));

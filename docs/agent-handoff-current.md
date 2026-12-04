@@ -2,6 +2,11 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.3 updates the one-finger source-contract test after CI run 47249606283:
+SDK setup and Java compilation passed, 812/813 tests passed; the sole failure
+was the outdated exact count of gesture-cancellation call sites at line 1529.
+The test now separately checks the original three mobile sites, the two XR
+lifecycle sites, and actual XR cleanup. No runtime behavior changed.
 Alpha.2 adds the receded half-transparent/darkened rear keyboard and a
 single opaque floating key that follows pointer displacement. Visual geometry
 is separate from the fixed gesture anchor and has focused unit tests.
