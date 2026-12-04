@@ -14,21 +14,35 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   ASCII-preferred editors; numeric/PIN/phone surfaces and explicit Remote mode
   remain supported by their existing policy. Stored phone layout preferences
   are not overwritten. Overlay and watch presentation are inactive in XR.
-- Pinch at a visible key, move while holding, release to commit once; tap with
-  little movement uses the center mapping. Directions can be corrected before
-  release. Diagonal, unmapped, cancelled, or multi-pointer gestures do not commit.
-  Stationary holds >=650ms use existing mapped long press, if present.
+- Pinch at a visible key. A mapped cardinal direction commits immediately on
+  reaching the threshold, without waiting for release. The first valid crossing
+  wins; further movement and release are consumed without duplicate output.
+  Batched MotionEvent history is processed in order. If no valid crossing or
+  significant invalid excursion occurred, release commits the center mapping.
+  Before the crossing, preview begins at 40% of the commit distance and the
+  direction may be corrected. Diagonal/unmapped threshold crossings do not
+  silently become a center tap; they can recover to a valid cardinal direction.
+  Invalid coordinates and pre-commit cancel/multi-pointer events abort the gesture.
+  An already-committed character is not rolled back by a later cancel.
+  Center release is the default even after a hold. Optional existing mapped
+  long-press commands (650ms, stationary release) can be enabled in settings.
+- The XR direction distance is independently adjustable from 60–150% of the
+  previous key-size-based threshold (default 100%, minimum 8dp).
 - While pressed, the entire rear keyboard recedes to 96% scale, 50% opacity
   and 47% RGB brightness; the original selected key is omitted. A single
   opaque enlarged key (122%, bounded to the IME viewport) follows the
   classified axis continuously, including moves within the same direction.
   The orthogonal component is suppressed; center and ambiguous selection
-  return to the origin. Raw gesture classification is unchanged.
-  The foreground shows the currently selected mapping and directional hints;
-  ambiguous or unmapped directions show a cancel mark. Release or cancel
-  restores the normal keyboard immediately. This is simulated depth inside
-  the existing IME canvas, not an independent spatial panel. Neither hit
-  testing nor gesture thresholds use the animated geometry.
+  return to the origin. The foreground shows the currently selected mapping,
+  directional hints and a subtle threshold progress rail. Ambiguous/unmapped
+  directions show a cancel mark. Optional Hide Rear skips drawing the entire
+  keyboard canvas during a pinch (the floating panel grip is a separate view).
+  On commit the normal keyboard returns immediately and a 90ms nonblocking
+  outline indicates confirmation; optional directional system click sound is
+  off by default. No artificial delay, dwell timer or character content is
+  added to the feedback. This is simulated depth inside the existing IME canvas,
+  not an independent spatial panel. Neither hit testing nor gesture thresholds
+  use the animated geometry.
 - Hover highlighting is best effort; the input path never requires hover.
 - Optional XR floating panel (default OFF): in Android/IME settings enable
   XR floating keyboard. A compact bottom grip moves the entire keyboard;
@@ -41,9 +55,9 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   disabled while floating to avoid blurring the full transparent window.
   Hand/eye tracking APIs, absolute touchpad positions, accessibility services,
   global input interception and new permissions are deliberately absent.
-- XR pointer events are separate from mobile touch learning, immediate/dwell
-  commit, repeat and slide resolver. Delete is single press; repeat and cursor
-  drag repetition are deferred until device testing.
+- XR pointer events are separate from mobile touch learning, continuous
+  one-finger input, repeat and slide resolver. Delete is single press; repeat
+  and cursor drag repetition are deferred until device testing.
 
 ## Puck verification (not performed)
 
@@ -64,13 +78,18 @@ adb -s SERIAL shell dumpsys input_method
 If Auto is not active, select On in the app's Android/IME settings, then close
 and reopen the keyboard. Use the app practice field, then another app (Chrome).
 Check that the system actually displays the third-party IME. Test center and
-all four directions, corrective movement, diagonal cancel, lost tracking,
-multi-hand interference, long press, Korean composition, English, language
-toggle, delete/space/enter, focus changes and secure/password fields.
+all four directions. Hold the pinch after crossing: the character must appear
+before release, exactly once; further movement/release must not emit another
+character. Verify direction correction below threshold, ambiguous/unmapped
+crossing, invalid coordinates, lost tracking, multi-hand interference,
+optional long press, Korean composition, English, language toggle,
+delete/space/enter, focus changes and secure/password fields.
 Try pointer/pinch with both hands independently. During a press verify the rear
-keyboard is dimmed, the selected origin has no duplicate, the foreground key
-tracks movement on one axis only even within one direction, remains fully visible at each edge,
-and release/cancel restores the keyboard. Enable floating panel and test moving,
+keyboard is dimmed or hidden (setting), the selected origin has no duplicate,
+the foreground key tracks only its preview axis, and progress is visible.
+Check confirmation restores the base keyboard without blocking a new pinch,
+including if the previous gesture was cancelled after commit. Test 60/100/150%
+distance. Enable floating panel and test moving,
 resizing, persistence, rotation, outside-panel application touch, and no editor
 resize; verify the grip does not emit a character. Confirm docked/mobile Off behavior.
 

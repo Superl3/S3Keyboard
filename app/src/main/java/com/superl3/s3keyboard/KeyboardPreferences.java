@@ -913,6 +913,40 @@ final class KeyboardPreferences {
         saveString(context, "xr_input_mode", mode.preferenceValue);
     }
 
+    static int loadXrDistancePercent(Context context) {
+        return clamp(prefs(context).getInt("xr_distance_percent", XrPinchGesture.DEFAULT_DISTANCE_PERCENT),
+                XrPinchGesture.MIN_DISTANCE_PERCENT, XrPinchGesture.MAX_DISTANCE_PERCENT);
+    }
+
+    static void saveXrDistancePercent(Context context, int percent) {
+        saveClampedInt(context, "xr_distance_percent", percent,
+                XrPinchGesture.MIN_DISTANCE_PERCENT, XrPinchGesture.MAX_DISTANCE_PERCENT);
+    }
+
+    static boolean loadXrHideRear(Context context) {
+        return prefs(context).getBoolean("xr_hide_rear", false);
+    }
+
+    static void saveXrHideRear(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hide_rear", enabled);
+    }
+
+    static boolean loadXrSoundEnabled(Context context) {
+        return prefs(context).getBoolean("xr_direction_sound", false);
+    }
+
+    static void saveXrSoundEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_direction_sound", enabled);
+    }
+
+    static boolean loadXrLongPressEnabled(Context context) {
+        return prefs(context).getBoolean("xr_long_press", false);
+    }
+
+    static void saveXrLongPressEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_long_press", enabled);
+    }
+
     static boolean loadXrFloatingPanelEnabled(Context context) {
         return prefs(context).getBoolean("xr_floating_panel", false);
     }

@@ -2,6 +2,13 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.5 commits a mapped cardinal crossing immediately, while a stationary
+pinch release commits the center (optional legacy long press). One-shot
+state and batched MotionEvent history prevent duplicate release output.
+Adds XR-only distance adjustment, pre-threshold preview/progress, optional
+rear-canvas hide and directional click sound, plus a nonblocking confirmation
+outline. Unit tests cover immediate commit, release, ambiguity, unmapped
+directions and threshold scaling. Alpha.4 CI run 47257027264 succeeded.
 Alpha.4 constrains foreground key motion to its classified cardinal axis and
 adds an optional movable/resizable XR panel with independent saved geometry,
 IME touchable-region insets and a docked fallback. No XR compositor or global

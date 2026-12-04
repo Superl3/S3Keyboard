@@ -22,6 +22,11 @@ final class AndroidImeSettingsController {
     private SeekBar xrHeightSlider;
     private TextView xrWidthLabel;
     private TextView xrHeightLabel;
+    private SeekBar xrDistanceSlider;
+    private TextView xrDistanceLabel;
+    private CheckBox xrHideRearCheck;
+    private CheckBox xrSoundCheck;
+    private CheckBox xrLongPressCheck;
 
     AndroidImeSettingsController(
             Activity activity,
@@ -71,6 +76,21 @@ final class AndroidImeSettingsController {
                             onChanged.run();
                         }), 12);
         SettingsRowBuilder.bodyLabelRow(activity, root, R.string.xr_input_body, 4);
+        xrDistanceLabel = SettingsRowBuilder.valueLabel(activity);
+        xrDistanceSlider = SettingsRowBuilder.seekBarRow(activity, root, xrDistanceLabel,
+                XrPinchGesture.MAX_DISTANCE_PERCENT - XrPinchGesture.MIN_DISTANCE_PERCENT, 8,
+                () -> !syncingXr, progress -> {
+                    KeyboardPreferences.saveXrDistancePercent(activity,
+                            progress + XrPinchGesture.MIN_DISTANCE_PERCENT);
+                    updateXrLabels();
+                });
+        SettingsRowBuilder.bodyLabelRow(activity, root, R.string.xr_distance_body, 4);
+        xrHideRearCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_hide_rear,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrHideRear(activity, enabled));
+        xrSoundCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_direction_sound,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrSoundEnabled(activity, enabled));
+        xrLongPressCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_long_press,
+                8, () -> !syncingXr, enabled -> KeyboardPreferences.saveXrLongPressEnabled(activity, enabled));
         xrFloatCheck = SettingsRowBuilder.checkBoxRow(activity, root, R.string.xr_panel_enabled,
                 12, () -> !syncingXr, enabled -> {
                     KeyboardPreferences.saveXrFloatingPanelEnabled(activity, enabled);
@@ -119,6 +139,13 @@ final class AndroidImeSettingsController {
             syncingXr = true;
             SettingsRowBuilder.setSelectionIfValid(xrInputSpinner,
                     KeyboardPreferences.loadXrInputMode(activity).ordinal());
+            if (xrDistanceSlider != null) {
+                xrDistanceSlider.setProgress(KeyboardPreferences.loadXrDistancePercent(activity)
+                        - XrPinchGesture.MIN_DISTANCE_PERCENT);
+                xrHideRearCheck.setChecked(KeyboardPreferences.loadXrHideRear(activity));
+                xrSoundCheck.setChecked(KeyboardPreferences.loadXrSoundEnabled(activity));
+                xrLongPressCheck.setChecked(KeyboardPreferences.loadXrLongPressEnabled(activity));
+            }
             if (xrFloatCheck != null) {
                 boolean enabled = KeyboardPreferences.loadXrFloatingPanelEnabled(activity);
                 xrFloatCheck.setChecked(enabled);
@@ -138,6 +165,10 @@ final class AndroidImeSettingsController {
     }
 
     private void updateXrLabels() {
+        if (xrDistanceLabel != null) {
+            xrDistanceLabel.setText(activity.getString(R.string.xr_distance_percent,
+                    KeyboardPreferences.loadXrDistancePercent(activity)));
+        }
         if (xrWidthLabel == null || xrHeightLabel == null) return;
         xrWidthLabel.setText(activity.getString(R.string.xr_panel_width,
                 KeyboardPreferences.loadXrPanelWidthPercent(activity)));

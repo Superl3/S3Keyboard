@@ -732,7 +732,7 @@
     <string name="xr_input_auto">자동 (XR 기기 감지)</string>
     <string name="xr_input_on">XR 핀치 모드 켜기</string>
     <string name="xr_input_off">일반 터치 모드</string>
-    <string name="xr_input_body">XR 공간에서 키를 가리키고 핀치하거나, 핀치한 채 방향을 움직인 후 놓으세요. 변경 후 키보드를 닫고 다시 여세요. Puck 터치패드의 절대 좌표는 사용하지 않습니다.</string>
+    <string name="xr_input_body">XR 공간에서 키를 집고 일정 거리 이상 움직이면 즉시 입력됩니다. 제자리에서 핀치를 놓으면 중앙 문자가 입력됩니다. 변경 후 키보드를 닫고 다시 여세요.</string>
     <string name="xr_panel_enabled">XR 플로팅 키보드</string>
     <string name="xr_panel_body">XR 모드에서만 적용됩니다. 아래 손잡이를 드래그해 이동하고 오른쪽 화살표로 크기를 조절하세요. 설정 변경 후 키보드를 닫았다 다시 여세요.</string>
     <string name="xr_panel_width">키보드 폭: %1$d%%</string>
@@ -740,4 +740,9 @@
     <string name="xr_panel_reset">플로팅 위치 및 크기 초기화</string>
     <string name="xr_panel_move">플로팅 키보드 이동</string>
     <string name="xr_panel_resize">플로팅 키보드 크기 조절</string>
+    <string name="xr_distance_percent">XR 방향 확정 거리: %1$d%%</string>
+    <string name="xr_distance_body">값이 작을수록 짧게 움직여도 입력됩니다. 입력 확정 전에 방향을 바꿀 수 있습니다.</string>
+    <string name="xr_hide_rear">핀치 중 뒤쪽 키보드 완전히 숨기기</string>
+    <string name="xr_direction_sound">방향 확정 시 시스템 클릭음</string>
+    <string name="xr_long_press">제자리 길게 누르기 명령 허용 (650ms)</string>
 </resources>
