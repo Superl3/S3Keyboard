@@ -905,6 +905,153 @@ final class KeyboardPreferences {
         saveBoolean(context, SINGLE_TAP_COMMIT_MODE_ENABLED, enabled);
     }
 
+    static XrInputMode loadXrInputMode(Context context) {
+        return XrInputMode.fromPreference(prefs(context).getString("xr_input_mode", "auto"));
+    }
+
+    static void saveXrInputMode(Context context, XrInputMode mode) {
+        saveString(context, "xr_input_mode", mode.preferenceValue);
+    }
+
+    static int loadXrDistancePercent(Context context) {
+        return clamp(prefs(context).getInt("xr_distance_percent", XrPinchGesture.DEFAULT_DISTANCE_PERCENT),
+                XrPinchGesture.MIN_DISTANCE_PERCENT, XrPinchGesture.MAX_DISTANCE_PERCENT);
+    }
+
+    static void saveXrDistancePercent(Context context, int percent) {
+        saveClampedInt(context, "xr_distance_percent", percent,
+                XrPinchGesture.MIN_DISTANCE_PERCENT, XrPinchGesture.MAX_DISTANCE_PERCENT);
+    }
+
+    static boolean loadXrAdaptiveThreshold(Context context) {
+        return prefs(context).getBoolean("xr_adaptive_threshold", true);
+    }
+
+    static void saveXrAdaptiveThreshold(Context context, boolean enabled) {
+        saveBoolean(context, "xr_adaptive_threshold", enabled);
+    }
+
+    static boolean loadXrMagneticFocus(Context context) {
+        return prefs(context).getBoolean("xr_magnetic_focus", true);
+    }
+
+    static void saveXrMagneticFocus(Context context, boolean enabled) {
+        saveBoolean(context, "xr_magnetic_focus", enabled);
+    }
+
+    static int loadXrMagneticRadiusDp(Context context) {
+        return clamp(prefs(context).getInt("xr_magnetic_radius_dp", XrMagneticFocus.DEFAULT_RADIUS_DP),
+                XrMagneticFocus.MIN_RADIUS_DP, XrMagneticFocus.MAX_RADIUS_DP);
+    }
+
+    static void saveXrMagneticRadiusDp(Context context, int radius) {
+        saveClampedInt(context, "xr_magnetic_radius_dp", radius,
+                XrMagneticFocus.MIN_RADIUS_DP, XrMagneticFocus.MAX_RADIUS_DP);
+    }
+
+    static boolean loadXrDeadZone(Context context) {
+        return prefs(context).getBoolean("xr_dead_zone_smoothing", true);
+    }
+
+    static void saveXrDeadZone(Context context, boolean enabled) {
+        saveBoolean(context, "xr_dead_zone_smoothing", enabled);
+    }
+
+    static boolean loadXrStickyDirection(Context context) {
+        return prefs(context).getBoolean("xr_sticky_direction", true);
+    }
+
+    static void saveXrStickyDirection(Context context, boolean enabled) {
+        saveBoolean(context, "xr_sticky_direction", enabled);
+    }
+
+    static boolean loadXrHoldRepeatEnabled(Context context) {
+        return prefs(context).getBoolean("xr_hold_repeat", true);
+    }
+
+    static void saveXrHoldRepeatEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hold_repeat", enabled);
+    }
+
+    static boolean loadXrHangulQwerty(Context context) {
+        return prefs(context).getBoolean("xr_hangul_qwerty", false);
+    }
+
+    static void saveXrHangulQwerty(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hangul_qwerty", enabled);
+    }
+
+    static boolean loadXrEnglishQwerty(Context context) {
+        return prefs(context).getBoolean("xr_english_qwerty", false);
+    }
+
+    static void saveXrEnglishQwerty(Context context, boolean enabled) {
+        saveBoolean(context, "xr_english_qwerty", enabled);
+    }
+
+    static boolean loadXrHideRear(Context context) {
+        return prefs(context).getBoolean("xr_hide_rear", false);
+    }
+
+    static void saveXrHideRear(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hide_rear", enabled);
+    }
+
+    static boolean loadXrSoundEnabled(Context context) {
+        return prefs(context).getBoolean("xr_direction_sound", false);
+    }
+
+    static void saveXrSoundEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_direction_sound", enabled);
+    }
+
+    static boolean loadXrLongPressEnabled(Context context) {
+        return prefs(context).getBoolean("xr_long_press", false);
+    }
+
+    static void saveXrLongPressEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_long_press", enabled);
+    }
+
+    static boolean loadXrFloatingPanelEnabled(Context context) {
+        return prefs(context).getBoolean("xr_floating_panel", false);
+    }
+
+    static void saveXrFloatingPanelEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_floating_panel", enabled);
+    }
+
+    static int loadXrPanelWidthPercent(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_width_percent",
+                XrPanelGeometry.DEFAULT_WIDTH_PERCENT), XrPanelGeometry.MIN_WIDTH_PERCENT,
+                XrPanelGeometry.MAX_WIDTH_PERCENT);
+    }
+
+    static int loadXrPanelHeightDp(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_height_dp",
+                XrPanelGeometry.DEFAULT_HEIGHT_DP), XrPanelGeometry.MIN_HEIGHT_DP,
+                XrPanelGeometry.MAX_HEIGHT_DP);
+    }
+
+    static int loadXrPanelX(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_x", XrPanelGeometry.DEFAULT_X), 0, 1000);
+    }
+
+    static int loadXrPanelY(Context context) {
+        return XrPanelGeometry.clamp(prefs(context).getInt("xr_panel_y", XrPanelGeometry.DEFAULT_Y), 0, 1000);
+    }
+
+    static void saveXrPanelGeometry(Context context, int widthPercent, int heightDp, int x, int y) {
+        prefs(context).edit()
+                .putInt("xr_panel_width_percent", XrPanelGeometry.clamp(widthPercent,
+                        XrPanelGeometry.MIN_WIDTH_PERCENT, XrPanelGeometry.MAX_WIDTH_PERCENT))
+                .putInt("xr_panel_height_dp", XrPanelGeometry.clamp(heightDp,
+                        XrPanelGeometry.MIN_HEIGHT_DP, XrPanelGeometry.MAX_HEIGHT_DP))
+                .putInt("xr_panel_x", XrPanelGeometry.clamp(x, 0, 1000))
+                .putInt("xr_panel_y", XrPanelGeometry.clamp(y, 0, 1000))
+                .apply();
+    }
+
     static boolean loadTransparentOverlayInputEnabled(Context context) {
         return prefs(context).getBoolean(
                 TRANSPARENT_OVERLAY_INPUT_ENABLED,

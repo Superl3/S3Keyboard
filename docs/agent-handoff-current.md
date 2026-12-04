@@ -1,5 +1,53 @@
 # Current Agent Handoff
 
+## 2026-12-03 Android XR IME alpha (experimental branch)
+
+Alpha.7 lowers XR direction sensitivity by increasing key-size-based
+distance (~33% for ordinary keys), enlarges the center zone and retains the
+selected mapping in a 240ms nonblocking confirmation cap. Dedicated
+delete/space hold repeat uses per-pointer ownership, no extra release tap,
+and bypasses English auto-period for repeated space. XR QWERTY tracks
+independent pointer IDs and has local per-key feedback; XR Dingul is single
+pinch. Korean/English XR QWERTY preferences default OFF; ASCII remains forced.
+Added focused tests for center/threshold, repeat policy, repeated-space
+punctuation and independent pointer sessions; lifecycle source contract
+also checks onFinishInput. Alpha.6 CI 47285087810 succeeded. User reports
+improved alpha.6 use but excessive sensitivity; alpha.7 calibration and
+simultaneous XR hand-event delivery remain unverified.
+Alpha.6 enables independently configurable adaptive distance (88–120% of
+base), gap-only magnetic focus (14dp default; key-size cap and hover
+hysteresis), spatial dead-zone smoothing and sticky directional preview.
+Strict raw-coordinate cardinal commit, one-shot consumption, and direct
+visual-hit precedence remain unchanged. No automatic snapping to command
+keys. Added 13 focused JVM tests for adaptive motion, preview stability,
+fixed-mode fallback and gap resolution. Alpha.5 CI run 47274894196 succeeded.
+AURA-specific real input quality and calibration remain NOT_EXERCISED.
+Alpha.5 commits a mapped cardinal crossing immediately, while a stationary
+pinch release commits the center (optional legacy long press). One-shot
+state and batched MotionEvent history prevent duplicate release output.
+Adds XR-only distance adjustment, pre-threshold preview/progress, optional
+rear-canvas hide and directional click sound, plus a nonblocking confirmation
+outline. Unit tests cover immediate commit, release, ambiguity, unmapped
+directions and threshold scaling. Alpha.4 CI run 47257027264 succeeded.
+Alpha.4 constrains foreground key motion to its classified cardinal axis and
+adds an optional movable/resizable XR panel with independent saved geometry,
+IME touchable-region insets and a docked fallback. No XR compositor or global
+overlay permission is used. Alpha.3 CI run 47251042955 succeeded.
+Alpha.3 updates the one-finger source-contract test after CI run 47249606283:
+SDK setup and Java compilation passed, 812/813 tests passed; the sole failure
+was the outdated exact count of gesture-cancellation call sites at line 1529.
+The test now separately checks the original three mobile sites, the two XR
+lifecycle sites, and actual XR cleanup. No runtime behavior changed.
+Alpha.2 adds the receded half-transparent/darkened rear keyboard and a
+single opaque floating key that follows pointer displacement. Visual geometry
+is separate from the fixed gesture anchor and has focused unit tests.
+The prior CI run failed during SDK setup (obsolete `tools` package); the CI
+workflow now requests explicit platform/build tools.
+See [Android XR IME](android-xr-ime.md) for the standard system IME approach,
+runtime settings, input semantics and AURA device verification gates.
+Pure direction classifier unit tests added; device runtime is NOT_EXERCISED.
+This isolated feature does not change the Hangul automata or mobile layouts.
+
 Updated: 2026-09-07 KST
 Repository: `C:\Users\bug95\Documents\Codex\2026-05-19\mimic-apk-ux`
 Branch: `main`
