@@ -30,6 +30,18 @@ public final class DoubleSpacePeriodStateTest {
     }
 
     @Test
+    public void heldRepeatNeverTriggersOrArmsDoubleSpacePeriod() {
+        DoubleSpacePeriodState state = new DoubleSpacePeriodState();
+        state.onSpace(KeyboardMode.ENGLISH, true, 1000);
+        assertEquals(DoubleSpacePeriodState.SpaceResult.COMMIT_SPACE, state.onRepeatedSpace());
+        assertEquals(DoubleSpacePeriodState.SpaceResult.COMMIT_SPACE, state.onRepeatedSpace());
+        assertEquals(DoubleSpacePeriodState.SpaceResult.COMMIT_SPACE,
+                state.onSpace(KeyboardMode.ENGLISH, true, 1300));
+        assertEquals(DoubleSpacePeriodState.SpaceResult.REPLACE_PREVIOUS_SPACE_WITH_PERIOD_SPACE,
+                state.onSpace(KeyboardMode.ENGLISH, true, 1400));
+    }
+
+    @Test
     public void disabledDoubleSpaceStaysAsSpaces() {
         DoubleSpacePeriodState state = new DoubleSpacePeriodState();
 

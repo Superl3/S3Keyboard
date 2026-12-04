@@ -18,6 +18,11 @@ final class DoubleSpacePeriodState {
         return SpaceResult.COMMIT_SPACE;
     }
 
+    SpaceResult onRepeatedSpace() {
+        reset();
+        return SpaceResult.COMMIT_SPACE;
+    }
+
     void reset() {
         lastEnglishSpaceAtMs = -1;
     }

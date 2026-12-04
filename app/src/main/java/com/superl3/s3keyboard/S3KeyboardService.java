@@ -102,7 +102,8 @@ public final class S3KeyboardService extends InputMethodService {
         xrInputEnabled = XrInputMode.enabled(this);
         settings = withSessionRuntimeState(KeyboardPreferences.load(this));
         layoutProfiles = XrInputMode.profiles(KeyboardPreferences.loadLayoutProfiles(this),
-                xrInputEnabled, editorPolicy);
+                xrInputEnabled, editorPolicy, KeyboardPreferences.loadXrHangulQwerty(this),
+                KeyboardPreferences.loadXrEnglishQwerty(this));
         transparentOverlayInputEnabled = !xrInputEnabled
                 && KeyboardPreferences.loadTransparentOverlayInputEnabled(this);
         transparentOverlayStyle = KeyboardPreferences.loadTransparentOverlayStyle(this);
@@ -142,6 +143,7 @@ public final class S3KeyboardService extends InputMethodService {
         inputView.setRedactTypingEventText(!editorPolicy.allowTextConveniences);
         updateShiftStateView();
         inputView.setOnKeyGestureListener(this::onKeyGesture);
+        inputView.setOnXrRepeatListener(this::onXrRepeat);
         inputView.setOnPreviewOverlayListener(this::showPreviewOverlays);
         applyPendingInputSessionBoundary();
 
@@ -566,6 +568,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
+        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();
         dismissPreviewPopup();
         dismissQuickSettings();
         removeClipboardListener();
@@ -669,6 +672,20 @@ public final class S3KeyboardService extends InputMethodService {
         } finally {
             commandDispatchInputConnection = null;
         }
+    }
+
+    private boolean onXrRepeat(String value) {
+        InputConnection connection = getCurrentInputConnection();
+        if (!xrInputEnabled || settings.remoteModeEnabled || connection == null) return false;
+        if (KeyboardCommands.CMD_DELETE.equals(value)) {
+            resetDoubleSpacePeriodState();
+            delete(connection);
+        } else if (KeyboardCommands.CMD_SPACE.equals(value)) {
+            commitSpace(connection, true);
+        } else {
+            return false;
+        }
+        return true;
     }
 
     InputConnection commandInputConnection() {
@@ -1228,7 +1245,8 @@ public final class S3KeyboardService extends InputMethodService {
         enterAction = session.enterAction;
         editorPolicy = session.editorPolicy;
         layoutProfiles = XrInputMode.profiles(KeyboardPreferences.loadLayoutProfiles(this),
-                xrInputEnabled, editorPolicy);
+                xrInputEnabled, editorPolicy, KeyboardPreferences.loadXrHangulQwerty(this),
+                KeyboardPreferences.loadXrEnglishQwerty(this));
         currentEditorPackageName = session.packageName;
         appInputProfile = session.appInputProfile;
         remoteModeAutoActivated = session.remoteModeAutoActivated;
@@ -1251,6 +1269,10 @@ public final class S3KeyboardService extends InputMethodService {
     }
 
     void commitSpace(InputConnection inputConnection) {
+        commitSpace(inputConnection, false);
+    }
+
+    private void commitSpace(InputConnection inputConnection, boolean repeated) {
         commitCurrent(inputConnection);
         if (settings.remoteModeEnabled) {
             doubleSpacePeriodState.reset();
@@ -1264,7 +1286,8 @@ public final class S3KeyboardService extends InputMethodService {
             qwertyInputAssistant.reset();
             return;
         }
-        DoubleSpacePeriodState.SpaceResult result = doubleSpacePeriodState.onSpace(
+        DoubleSpacePeriodState.SpaceResult result = repeated
+                ? doubleSpacePeriodState.onRepeatedSpace() : doubleSpacePeriodState.onSpace(
                 settings.keyboardMode,
                 settings.englishDoubleSpacePeriodEnabled && editorPolicy.allowTextConveniences,
                 System.currentTimeMillis());

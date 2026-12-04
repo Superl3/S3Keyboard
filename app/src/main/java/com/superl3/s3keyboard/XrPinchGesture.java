@@ -3,11 +3,11 @@ package com.superl3.s3keyboard;
 /** Anchored pinch; only a strict, mapped cardinal crossing commits immediately. */
 final class XrPinchGesture {
     static final int MIN_DISTANCE_PERCENT = 60;
-    static final int MAX_DISTANCE_PERCENT = 150;
+    static final int MAX_DISTANCE_PERCENT = 180;
     static final int DEFAULT_DISTANCE_PERCENT = 100;
     private static final float DOMINANCE = 1.18f;
-    private static final float PREVIEW_RATIO = 0.40f;
-    private static final float RETURN_RATIO = 0.28f;
+    private static final float PREVIEW_RATIO = 0.36f;
+    private static final float RETURN_RATIO = 0.30f;
     private final float threshold;
     private final boolean adaptive;
     private final boolean deadZone;
@@ -38,9 +38,9 @@ final class XrPinchGesture {
     }
 
     static float thresholdPx(float keyShortSidePx, float density, int percent) {
-        float base = Math.max(12f * density, Math.min(28f * density, keyShortSidePx * 0.24f));
+        float base = Math.max(16f * density, Math.min(36f * density, keyShortSidePx * 0.32f));
         int safe = Math.max(MIN_DISTANCE_PERCENT, Math.min(MAX_DISTANCE_PERCENT, percent));
-        return Math.max(8f * density, base * safe / 100f);
+        return Math.max(12f * density, base * safe / 100f);
     }
 
     static int bit(GestureAction action) {
@@ -119,7 +119,7 @@ final class XrPinchGesture {
         crossedThreshold |= distance >= effectiveThreshold;
         progress = Math.min(1f, distance / effectiveThreshold);
         // Spatial soft knee only. No time filter, queue, or delayed commit.
-        float ramp = clamp01((progress - RETURN_RATIO) / (0.55f - RETURN_RATIO));
+        float ramp = clamp01((progress - RETURN_RATIO) / (0.52f - RETURN_RATIO));
         visualGain = deadZone ? ramp * ramp * (3f - 2f * ramp) : 1f;
         if (distance < effectiveThreshold * RETURN_RATIO) {
             selected = crossedThreshold ? null : GestureAction.TAP;

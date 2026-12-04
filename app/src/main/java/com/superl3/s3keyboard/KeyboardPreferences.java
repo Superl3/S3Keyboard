@@ -965,6 +965,30 @@ final class KeyboardPreferences {
         saveBoolean(context, "xr_sticky_direction", enabled);
     }
 
+    static boolean loadXrHoldRepeatEnabled(Context context) {
+        return prefs(context).getBoolean("xr_hold_repeat", true);
+    }
+
+    static void saveXrHoldRepeatEnabled(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hold_repeat", enabled);
+    }
+
+    static boolean loadXrHangulQwerty(Context context) {
+        return prefs(context).getBoolean("xr_hangul_qwerty", false);
+    }
+
+    static void saveXrHangulQwerty(Context context, boolean enabled) {
+        saveBoolean(context, "xr_hangul_qwerty", enabled);
+    }
+
+    static boolean loadXrEnglishQwerty(Context context) {
+        return prefs(context).getBoolean("xr_english_qwerty", false);
+    }
+
+    static void saveXrEnglishQwerty(Context context, boolean enabled) {
+        saveBoolean(context, "xr_english_qwerty", enabled);
+    }
+
     static boolean loadXrHideRear(Context context) {
         return prefs(context).getBoolean("xr_hide_rear", false);
     }

@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public final class HangulKeyboardView extends View
         implements KeyboardVirtualKeyAccessibilityProvider.Host,
@@ -167,16 +168,9 @@ public final class HangulKeyboardView extends View
     private boolean previewErgonomicsEnabled;
     private boolean xrInputEnabled;
     private KeySlot xrHoverKey;
-    private KeySlot xrPressedKey;
-    private XrPinchGesture xrGesture;
-    private GestureAction xrSelection;
-    private int xrPointerId = -1;
-    private float xrDownX;
-    private float xrDownY;
-    private long xrDownTime;
-    private float xrDragX;
-    private float xrDragY;
-    private int xrMappedMask;
+    private final XrPointerSessions<XrPress> xrPresses = new XrPointerSessions<>();
+    private boolean xrHoldRepeatEnabled;
+    private Predicate<String> xrRepeatListener;
     private boolean xrHideRear;
     private boolean xrSoundEnabled;
     private boolean xrLongPressEnabled;
@@ -186,8 +180,16 @@ public final class HangulKeyboardView extends View
     private boolean xrStickyDirection;
     private int xrMagneticRadiusDp = XrMagneticFocus.DEFAULT_RADIUS_DP;
     private int xrDistancePercent = XrPinchGesture.DEFAULT_DISTANCE_PERCENT;
-    private static final long XR_CONFIRM_MS = 90L;
+    private static final long XR_CONFIRM_MS = 240L;
     private long xrConfirmUntil;
+    private int xrConfirmIcon = KeyIcon.NONE;
+    private String xrConfirmLabel;
+    private GestureAction xrConfirmAction;
+    private final Runnable xrConfirmClearRunnable = () -> {
+        xrConfirmUntil = 0L;
+        xrConfirmLabel = null;
+        invalidate();
+    };
     private final RectF xrConfirmBounds = new RectF();
     private final RectF xrFloatingBounds = new RectF();
     private final Paint xrPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -273,6 +275,10 @@ public final class HangulKeyboardView extends View
         this.listener = listener;
     }
 
+    void setOnXrRepeatListener(Predicate<String> listener) {
+        xrRepeatListener = listener;
+    }
+
     void setOnPreviewKeySelectionListener(Consumer<GestureKey> listener) {
         previewKeySelectionListener = listener;
     }
@@ -306,6 +312,7 @@ public final class HangulKeyboardView extends View
             xrHideRear = KeyboardPreferences.loadXrHideRear(getContext());
             xrSoundEnabled = KeyboardPreferences.loadXrSoundEnabled(getContext());
             xrLongPressEnabled = KeyboardPreferences.loadXrLongPressEnabled(getContext());
+            xrHoldRepeatEnabled = KeyboardPreferences.loadXrHoldRepeatEnabled(getContext());
             xrDistancePercent = KeyboardPreferences.loadXrDistancePercent(getContext());
             xrAdaptiveThreshold = KeyboardPreferences.loadXrAdaptiveThreshold(getContext());
             xrMagneticFocus = KeyboardPreferences.loadXrMagneticFocus(getContext());
@@ -602,7 +609,8 @@ public final class HangulKeyboardView extends View
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (xrGestureActive() && xrPressedKey != null) {
+        XrPress xrPress = xrPresses.first();
+        if (xrGestureActive() && !xrMultiPointer() && xrPress != null) {
             // Only the rear keyboard is composited at half opacity and darkened.
             // The front key is drawn afterwards at full opacity. No window resizing.
             if (!xrHideRear) {
@@ -610,10 +618,10 @@ public final class HangulKeyboardView extends View
                 canvas.scale(XrFloatingKeyGeometry.BACKGROUND_SCALE,
                         XrFloatingKeyGeometry.BACKGROUND_SCALE,
                         getWidth() * 0.5f, getHeight() * 0.5f);
-                drawKeyboardBase(canvas, xrPressedKey);
+                drawKeyboardBase(canvas, xrPress.slot);
                 canvas.restoreToCount(layer);
             }
-            drawXrFloatingKey(canvas);
+            drawXrFloatingKey(canvas, xrPress);
             return;
         }
         drawKeyboardBase(canvas, null);
@@ -622,6 +630,7 @@ public final class HangulKeyboardView extends View
         drawDebugKeyBoundsOverlay(canvas);
         drawXrHoverFeedback(canvas);
         drawXrConfirmFeedback(canvas);
+        if (xrGestureActive() && xrMultiPointer()) drawXrMultiPointerFeedback(canvas);
         scheduleNextAnimationFrameIfNeeded();
     }
 
@@ -1037,7 +1046,7 @@ public final class HangulKeyboardView extends View
         } else if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER
                 || event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
             // Hover is optional: some XR pointing sources expose only press/drag/release.
-            if (xrGesture == null) setXrHover(findXrVisualKey(event.getX(), event.getY()));
+            if (xrPresses.isEmpty()) setXrHover(findXrVisualKey(event.getX(), event.getY()));
         }
         return super.onHoverEvent(event) || xrHoverKey != null;
     }
@@ -1049,64 +1058,145 @@ public final class HangulKeyboardView extends View
         }
     }
 
+    private boolean xrMultiPointer() {
+        return !activeLayoutIsDingul() && layoutProfiles.activeIsQwerty(settings.keyboardMode);
+    }
+
+    private final class XrPress {
+        final int id;
+        final KeySlot slot;
+        final float x, y;
+        final long downTime;
+        final int mappedMask;
+        final XrPinchGesture gesture;
+        final boolean multi;
+        GestureAction selection = GestureAction.TAP;
+        float dragX, dragY;
+        XrHoldRepeatPolicy hold;
+        RepeatController repeater;
+
+        XrPress(int id, KeySlot slot, float x, float y, long downTime, boolean multi) {
+            this.id = id;
+            this.slot = slot;
+            this.x = x;
+            this.y = y;
+            this.downTime = downTime;
+            this.multi = multi;
+            RectF bounds = slot.visualBounds();
+            mappedMask = xrMappedActions(slot.key);
+            gesture = new XrPinchGesture(XrPinchGesture.thresholdPx(
+                    Math.min(bounds.width(), bounds.height()), getDensity(), xrDistancePercent),
+                    xrAdaptiveThreshold, xrDeadZone, xrStickyDirection);
+        }
+
+        void stopRepeat() {
+            if (repeater != null) repeater.stop();
+        }
+    }
+
     private boolean handleXrTouch(MotionEvent event) {
         int index = event.getActionIndex();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 KeySlot target = findXrVisualKey(event.getX(index), event.getY(index));
                 clearXrGesture();
-                xrPressedKey = target;
-                if (xrPressedKey == null) return false;
-                xrPointerId = event.getPointerId(index);
-                xrDownX = event.getX(index);
-                xrDownY = event.getY(index);
-                xrDownTime = event.getEventTime();
-                RectF bounds = xrPressedKey.visualBounds();
-                xrMappedMask = xrMappedActions(xrPressedKey.key);
-                xrGesture = new XrPinchGesture(XrPinchGesture.thresholdPx(
-                        Math.min(bounds.width(), bounds.height()),
-                        getResources().getDisplayMetrics().density, xrDistancePercent),
-                        xrAdaptiveThreshold, xrDeadZone, xrStickyDirection);
-                xrSelection = GestureAction.TAP;
-                invalidate();
-                return true;
+                return beginXrPress(event, index, target);
             case MotionEvent.ACTION_POINTER_DOWN:
-            case MotionEvent.ACTION_POINTER_UP:
+                if (!xrMultiPointer()) {
+                    clearXrGesture(); // Dingul remains single-pinch.
+                    return true;
+                }
+                beginXrPress(event, index, findXrVisualKey(event.getX(index), event.getY(index)));
+                return true;
             case MotionEvent.ACTION_CANCEL:
-                // Multi-hand interference or system cancellation must not commit a character.
                 clearXrGesture();
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (xrGesture == null) return true;
-                int moveIndex = event.findPointerIndex(xrPointerId);
-                if (moveIndex < 0) {
-                    clearXrGesture();
-                    return true;
+                if (xrPresses.isEmpty()) return true;
+                for (XrPress press : new ArrayList<>(xrPresses.values())) {
+                    if (event.findPointerIndex(press.id) < 0) removeXrPress(press);
                 }
-                // Android may batch multiple samples in one MOVE. Commit on the
-                // first valid crossing, even if the current sample has returned.
-                for (int i = 0; i < event.getHistorySize(); i++) {
-                    if (updateXrMove(event.getHistoricalX(moveIndex, i),
-                            event.getHistoricalY(moveIndex, i))) return true;
+                // Process batched samples in timestamp order, independently per pointer.
+                for (int h = 0; h < event.getHistorySize(); h++) {
+                    for (int i = 0; i < event.getPointerCount(); i++) {
+                        XrPress press = xrPresses.get(event.getPointerId(i));
+                        if (press != null) updateXrMove(press,
+                                event.getHistoricalX(i, h), event.getHistoricalY(i, h));
+                    }
                 }
-                updateXrMove(event.getX(moveIndex), event.getY(moveIndex));
+                for (int i = 0; i < event.getPointerCount(); i++) {
+                    XrPress press = xrPresses.get(event.getPointerId(i));
+                    if (press != null) updateXrMove(press, event.getX(i), event.getY(i));
+                }
                 return true;
+            case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_UP:
-                // An early commit has already consumed this pinch. Ignore its UP.
-                if (xrGesture == null) return true;
-                if (event.getPointerId(index) != xrPointerId) {
-                    clearXrGesture();
-                    return true;
+                XrPress press = xrPresses.get(event.getPointerId(index));
+                if (press != null) {
+                    if (press.hold != null && press.hold.hasFired()) {
+                        removeXrPress(press); // No extra character after a held repeat.
+                    } else {
+                        float dx = event.getX(index) - press.x;
+                        float dy = event.getY(index) - press.y;
+                        GestureAction action = press.gesture.release(dx, dy,
+                                event.getEventTime() - press.downTime, xrLongPressEnabled, press.mappedMask);
+                        if (action != null) commitXrAction(press, action, dx, dy);
+                        else removeXrPress(press);
+                    }
                 }
-                GestureAction action = xrGesture.release(
-                        event.getX(index) - xrDownX, event.getY(index) - xrDownY,
-                        event.getEventTime() - xrDownTime, xrLongPressEnabled, xrMappedMask);
-                if (action != null) commitXrAction(action);
-                else clearXrGesture();
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && !xrPresses.isEmpty()) {
+                    xrPresses.clear(XrPress::stopRepeat);
+                    invalidate();
+                }
                 return true;
             default:
                 return true;
         }
+    }
+
+    private boolean beginXrPress(MotionEvent event, int index, KeySlot slot) {
+        if (slot == null) return false;
+        XrPress press = new XrPress(event.getPointerId(index), slot, event.getX(index),
+                event.getY(index), event.getEventTime(), xrMultiPointer());
+        if (!xrPresses.add(press.id, press, press.multi)) return false;
+        xrHoverKey = null;
+        if (xrHoldRepeatEnabled && xrRepeatListener != null) {
+            String value = XrHoldRepeatPolicy.repeatValue(slot.key);
+            if (value != null) {
+                // Fixed center slop, not affected by the changing adaptive threshold.
+                press.hold = new XrHoldRepeatPolicy(Math.max(dp(5), press.gesture.effectiveThreshold() * 0.30f));
+                press.repeater = new RepeatController(this, v -> onXrRepeatTick(press, v));
+                press.repeater.start(press.hold, value, XrHoldRepeatPolicy.START_MS,
+                        XrHoldRepeatPolicy.intervalMs(value), false);
+            }
+        }
+        invalidate();
+        return true;
+    }
+
+    private void onXrRepeatTick(XrPress press, String value) {
+        if (xrPresses.get(press.id) != press || press.hold == null || !press.hold.isArmed()
+                || !xrGestureActive() || !isShown() || getWindowVisibility() != VISIBLE
+                || xrRepeatListener == null) {
+            removeXrPress(press);
+            return;
+        }
+        if (!press.hold.tick() || !xrRepeatListener.test(value)) {
+            removeXrPress(press);
+            return;
+        }
+        if (xrPresses.get(press.id) == press) {
+            press.selection = GestureAction.TAP;
+            press.dragX = press.dragY = 0f;
+            if (press.hold.count() == 1) feedback.tap();
+            invalidate();
+        }
+    }
+
+    private void removeXrPress(XrPress press) {
+        if (xrPresses.get(press.id) == press) xrPresses.remove(press.id);
+        press.stopRepeat();
+        invalidate();
     }
 
     private int xrMappedActions(GestureKey key) {
@@ -1120,78 +1210,131 @@ public final class HangulKeyboardView extends View
         return mask;
     }
 
-    private boolean updateXrMove(float x, float y) {
-        if (xrGesture == null) return false;
-        float dx = x - xrDownX;
-        float dy = y - xrDownY;
-        float oldProgress = xrGesture.progress();
-        GestureAction commit = xrGesture.move(dx, dy, xrMappedMask);
+    private void updateXrMove(XrPress press, float x, float y) {
+        float dx = x - press.x;
+        float dy = y - press.y;
+        if (press.hold != null) {
+            boolean armed = press.hold.observe(dx, dy);
+            if (!armed) press.stopRepeat();
+            if (press.hold.hasFired()) {
+                if (!armed) removeXrPress(press);
+                return;
+            }
+        }
+        float oldProgress = press.gesture.progress();
+        GestureAction commit = press.gesture.move(dx, dy, press.mappedMask);
         if (commit != null) {
-            commitXrAction(commit);
-            return true;
-        }
-        GestureAction next = xrGesture.selection();
-        float gain = xrGesture.visualGain();
-        float displayDx = XrFloatingKeyGeometry.axisX(next, dx) * gain;
-        float displayDy = XrFloatingKeyGeometry.axisY(next, dy) * gain;
-        if (next != xrSelection || displayDx != xrDragX || displayDy != xrDragY
-                || oldProgress != xrGesture.progress()) {
-            xrSelection = next;
-            xrDragX = displayDx;
-            xrDragY = displayDy;
-            invalidate();
-        }
-        return false;
-    }
-
-    private void commitXrAction(GestureAction action) {
-        if (xrPressedKey == null || !XrPinchGesture.supports(xrMappedMask, action)) {
-            clearXrGesture();
+            commitXrAction(press, commit, dx, dy);
             return;
         }
-        KeySlot slot = xrPressedKey;
-        String value = slot.key.mappedValueFor(action);
-        // Reset the gesture before dispatch. Layout-changing commands and the
-        // subsequent UP cannot commit it again. Confirmation never delays output.
-        clearXrGesture();
-        if (value == null || value.isEmpty() || KeyboardCommands.CMD_NOOP.equals(value)) return;
-        if (listener == null) return;
-        xrConfirmBounds.set(slot.visualBounds());
-        xrConfirmUntil = SystemClock.uptimeMillis() + XR_CONFIRM_MS;
+        GestureAction next = press.gesture.selection();
+        float gain = press.gesture.visualGain();
+        float displayDx = XrFloatingKeyGeometry.axisX(next, dx) * gain;
+        float displayDy = XrFloatingKeyGeometry.axisY(next, dy) * gain;
+        if (next != press.selection || displayDx != press.dragX || displayDy != press.dragY
+                || oldProgress != press.gesture.progress()) {
+            press.selection = next;
+            press.dragX = displayDx;
+            press.dragY = displayDy;
+            invalidate();
+        }
+    }
+
+    private void commitXrAction(XrPress press, GestureAction action, float dx, float dy) {
+        if (xrPresses.get(press.id) != press) return;
+        String value = press.slot.key.mappedValueFor(action);
+        String label = xrLegendLabel(press.slot.key, value);
+        int icon = KeyIcon.forCommand(value);
+        removeXrPress(press); // Consume only this pointer before dispatch.
+        if (value == null || value.isEmpty() || KeyboardCommands.CMD_NOOP.equals(value)
+                || listener == null) return;
+        boolean shown;
+        if (press.multi) {
+            xrConfirmBounds.set(press.slot.visualBounds());
+            shown = !xrConfirmBounds.isEmpty();
+        } else {
+            shown = setXrFloatingBounds(press.slot.visualBounds(),
+                    XrFloatingKeyGeometry.axisX(action, dx), XrFloatingKeyGeometry.axisY(action, dy),
+                    xrConfirmBounds);
+        }
+        if (shown) {
+            removeCallbacks(xrConfirmClearRunnable);
+            xrConfirmAction = action;
+            xrConfirmLabel = label;
+            xrConfirmIcon = icon;
+            xrConfirmUntil = SystemClock.uptimeMillis() + XR_CONFIRM_MS;
+            postDelayed(xrConfirmClearRunnable, XR_CONFIRM_MS);
+        }
         listener.accept(value);
         feedback.tap();
-        if (action == GestureAction.TAP) performClick(); // Honors system click-sound setting.
+        if (action == GestureAction.TAP) performClick();
         else if (xrSoundEnabled) playSoundEffect(SoundEffectConstants.CLICK);
         invalidate();
     }
 
     private void drawXrConfirmFeedback(Canvas canvas) {
-        if (!xrGestureActive() || xrConfirmUntil == 0L) return;
-        long remaining = xrConfirmUntil - SystemClock.uptimeMillis();
-        if (remaining <= 0L) {
-            xrConfirmUntil = 0L;
-            return;
-        }
+        if (!xrGestureActive() || xrConfirmUntil == 0L
+                || SystemClock.uptimeMillis() >= xrConfirmUntil) return;
+        RectF b = xrConfirmBounds;
+        float side = Math.min(b.width(), b.height());
+        float radius = Math.min(dp(12), side * 0.19f);
+        xrPaint.setStyle(Paint.Style.FILL);
+        xrPaint.setColor(0xff193d42);
+        canvas.drawRoundRect(b, radius, radius, xrPaint);
         xrPaint.setStyle(Paint.Style.STROKE);
         xrPaint.setStrokeWidth(dp(2));
-        xrPaint.setColor(0xff8edfff);
-        xrPaint.setAlpha((int) (210f * remaining / XR_CONFIRM_MS));
-        canvas.drawRoundRect(xrConfirmBounds, dp(8), dp(8), xrPaint);
-        xrPaint.setAlpha(255);
-        postInvalidateOnAnimation();
+        xrPaint.setColor(0xffa1f2d9);
+        canvas.drawRoundRect(b, radius, radius, xrPaint);
+        float size = Math.min(dp(38), side * 0.48f);
+        if (xrConfirmIcon != KeyIcon.NONE) {
+            drawIconCentered(canvas, xrConfirmIcon, b.centerX(), b.centerY(), size, 0xfff4fbff);
+        } else if (xrConfirmLabel != null) {
+            drawXrText(canvas, xrConfirmLabel, b.centerX(), b.centerY(), size,
+                    b.width() * 0.84f, 0xfff4fbff, true);
+        }
+        String cue = xrConfirmAction == GestureAction.UP ? "\u2191"
+                : xrConfirmAction == GestureAction.DOWN ? "\u2193"
+                : xrConfirmAction == GestureAction.LEFT ? "\u2190"
+                : xrConfirmAction == GestureAction.RIGHT ? "\u2192" : "\u2713";
+        drawXrText(canvas, cue, b.left + b.width() * 0.15f, b.top + b.height() * 0.15f,
+                Math.min(dp(15), side * 0.18f), b.width() * 0.25f, 0xffa1f2d9, true);
+    }
+
+    private void drawXrMultiPointerFeedback(Canvas canvas) {
+        // QWERTY keeps the full keyboard visible: each finger has local feedback.
+        for (XrPress press : xrPresses.values()) {
+            RectF b = press.slot.visualBounds();
+            float side = Math.min(b.width(), b.height());
+            float radius = Math.min(dp(8), side * 0.18f);
+            boolean repeating = press.hold != null && press.hold.hasFired();
+            int accent = repeating ? 0xffa1f2d9 : press.selection == null ? 0xffffbf79 : 0xff8edfff;
+            xrPaint.setStyle(Paint.Style.FILL);
+            xrPaint.setColor(0xff182b3b);
+            canvas.drawRoundRect(b, radius, radius, xrPaint);
+            xrPaint.setStyle(Paint.Style.STROKE);
+            xrPaint.setStrokeWidth(dp(2));
+            xrPaint.setColor(accent);
+            canvas.drawRoundRect(b, radius, radius, xrPaint);
+            if (press.selection != null) {
+                String value = press.slot.key.mappedValueFor(press.selection);
+                drawXrLegend(canvas, press.slot.key, value, b.centerX(), b.centerY(),
+                        Math.min(dp(30), side * 0.48f), b.width() * 0.85f, accent, true);
+            } else {
+                drawXrText(canvas, "\u00d7", b.centerX(), b.centerY(),
+                        Math.min(dp(26), side * 0.48f), b.width() * 0.8f, accent, true);
+            }
+        }
     }
 
     private void clearXrGesture() {
-        boolean dirty = xrPressedKey != null || xrHoverKey != null || xrConfirmUntil != 0L;
+        boolean dirty = !xrPresses.isEmpty() || xrHoverKey != null || xrConfirmUntil != 0L;
+        xrPresses.clear(XrPress::stopRepeat);
+        removeCallbacks(xrConfirmClearRunnable);
         xrConfirmUntil = 0L;
-        xrMappedMask = 0;
-        xrPressedKey = null;
+        xrConfirmLabel = null;
+        xrConfirmIcon = KeyIcon.NONE;
+        xrConfirmAction = null;
         xrHoverKey = null;
-        xrGesture = null;
-        xrSelection = null;
-        xrPointerId = -1;
-        xrDragX = 0f;
-        xrDragY = 0f;
         if (dirty) invalidate();
     }
 
@@ -1207,23 +1350,28 @@ public final class HangulKeyboardView extends View
         canvas.drawRoundRect(bounds, dp(8), dp(8), xrPaint);
     }
 
-    private void drawXrFloatingKey(Canvas canvas) {
-        KeySlot slot = xrPressedKey;
-        if (slot == null) return;
-        RectF original = slot.visualBounds();
+    private boolean setXrFloatingBounds(RectF original, float dx, float dy, RectF bounds) {
         float density = getDensity();
         float width = XrFloatingKeyGeometry.size(original.width(), getWidth(), density, 148f);
         float height = XrFloatingKeyGeometry.size(original.height(), getHeight(), density, 112f);
-        if (width <= 0f || height <= 0f) return;
-        float cx = XrFloatingKeyGeometry.center(original.centerX(), xrDragX, width, getWidth(), density);
-        float cy = XrFloatingKeyGeometry.center(original.centerY(), xrDragY, height, getHeight(), density);
+        if (width <= 0f || height <= 0f) return false;
+        float cx = XrFloatingKeyGeometry.center(original.centerX(), dx, width, getWidth(), density);
+        float cy = XrFloatingKeyGeometry.center(original.centerY(), dy, height, getHeight(), density);
+        bounds.set(cx - width * 0.5f, cy - height * 0.5f, cx + width * 0.5f, cy + height * 0.5f);
+        return true;
+    }
+
+    private void drawXrFloatingKey(Canvas canvas, XrPress press) {
+        KeySlot slot = press.slot;
         RectF bounds = xrFloatingBounds;
-        bounds.set(cx - width * 0.5f, cy - height * 0.5f,
-                cx + width * 0.5f, cy + height * 0.5f);
+        if (!setXrFloatingBounds(slot.visualBounds(), press.dragX, press.dragY, bounds)) return;
+        float cx = bounds.centerX(), cy = bounds.centerY();
+        float width = bounds.width(), height = bounds.height();
         GestureKey key = slot.key;
-        String value = xrSelection == null ? null : key.mappedValueFor(xrSelection);
+        String value = press.selection == null ? null : key.mappedValueFor(press.selection);
         boolean valid = value != null && !value.isEmpty() && !KeyboardCommands.CMD_NOOP.equals(value);
-        int accent = valid ? 0xff8edfff : 0xffffbf79;
+        boolean repeating = press.hold != null && press.hold.hasFired();
+        int accent = repeating ? 0xffa1f2d9 : valid ? 0xff8edfff : 0xffffbf79;
         float radius = Math.min(dp(12), Math.min(width, height) * 0.19f);
 
         // A solid, high-contrast cap in front of the receded keyboard. Simulated
@@ -1239,7 +1387,7 @@ public final class HangulKeyboardView extends View
         xrPaint.setColor(accent);
         canvas.drawRoundRect(bounds, radius, radius, xrPaint);
         // Subtle progress rail inside the single lifted key, not a second panel.
-        if (valid && XrPinchGesture.isDirectional(xrSelection) && xrGesture != null) {
+        if (valid && XrPinchGesture.isDirectional(press.selection)) {
             float left = bounds.left + radius;
             float right = bounds.right - radius;
             float y = bounds.bottom - dp(3);
@@ -1247,15 +1395,15 @@ public final class HangulKeyboardView extends View
             xrPaint.setColor(0xff375268);
             canvas.drawLine(left, y, right, y, xrPaint);
             xrPaint.setColor(accent);
-            canvas.drawLine(left, y, left + (right - left) * xrGesture.progress(), y, xrPaint);
+            canvas.drawLine(left, y, left + (right - left) * press.gesture.progress(), y, xrPaint);
         }
 
         float shortSide = Math.min(width, height);
         float hintSize = Math.min(dp(16), shortSide * 0.19f);
-        drawXrFloatingLegend(canvas, key, GestureAction.UP, cx, bounds.top + height * 0.16f, hintSize, accent);
-        drawXrFloatingLegend(canvas, key, GestureAction.DOWN, cx, bounds.bottom - height * 0.16f, hintSize, accent);
-        drawXrFloatingLegend(canvas, key, GestureAction.LEFT, bounds.left + width * 0.16f, cy, hintSize, accent);
-        drawXrFloatingLegend(canvas, key, GestureAction.RIGHT, bounds.right - width * 0.16f, cy, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, press.selection, GestureAction.UP, cx, bounds.top + height * 0.16f, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, press.selection, GestureAction.DOWN, cx, bounds.bottom - height * 0.16f, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, press.selection, GestureAction.LEFT, bounds.left + width * 0.16f, cy, hintSize, accent);
+        drawXrFloatingLegend(canvas, key, press.selection, GestureAction.RIGHT, bounds.right - width * 0.16f, cy, hintSize, accent);
         if (valid) {
             drawXrLegend(canvas, key, value, cx, cy,
                     Math.min(dp(34), shortSide * 0.40f), width * 0.52f, 0xfff4fbff, true);
@@ -1265,11 +1413,11 @@ public final class HangulKeyboardView extends View
         }
     }
 
-    private void drawXrFloatingLegend(Canvas canvas, GestureKey key, GestureAction direction,
+    private void drawXrFloatingLegend(Canvas canvas, GestureKey key, GestureAction selection, GestureAction direction,
             float x, float y, float size, int accent) {
         String value = key.mappedValueFor(direction);
         if (value == null || value.isEmpty() || KeyboardCommands.CMD_NOOP.equals(value)) return;
-        boolean selected = direction == xrSelection;
+        boolean selected = direction == selection;
         if (selected) {
             xrPaint.setStyle(Paint.Style.FILL);
             xrPaint.setColor(0xff34556a);
@@ -1287,9 +1435,20 @@ public final class HangulKeyboardView extends View
             return;
         }
         // Do not expose reserved phrase text or editor contents in the floating layer.
-        String label = isDingulVowelCommand(value) ? key.label
-                : KeyboardCommandLabels.labelFor(getContext(), value);
+        String label = xrLegendLabel(key, value);
         if (label != null) drawXrText(canvas, label, x, y, size, maxWidth, color, bold);
+    }
+
+    private String xrLegendLabel(GestureKey key, String value) {
+        if (value == null || value.isEmpty()) return null;
+        if (isDingulVowelCommand(value)) return key.label;
+        if (KeyboardCommands.CMD_DELETE_WORD.equals(value)) return getResources().getString(R.string.xr_delete_word);
+        String label = KeyboardCommandLabels.labelFor(getContext(), value);
+        if (label == null && KeyboardCommands.isCommand(value)) return key.label;
+        if (englishShiftActive && settings.keyboardMode == KeyboardMode.ENGLISH && isSingleAsciiLetter(label)) {
+            return label.toUpperCase(Locale.US);
+        }
+        return label;
     }
 
     private void drawXrText(Canvas canvas, String text, float x, float y, float size,

@@ -752,4 +752,10 @@
     <string name="xr_dead_zone">중앙 데드존 안정화</string>
     <string name="xr_sticky_direction">방향 미리보기 안정화</string>
     <string name="xr_stability_body">작은 흔들림과 애매한 방향에서 미리보기를 안정화합니다. 확정은 실제 상하좌우 이동에 즉시 반응합니다.</string>
+    <string name="xr_hangul_qwerty">XR 한글 쿼티</string>
+    <string name="xr_english_qwerty">XR 영문 쿼티</string>
+    <string name="xr_qwerty_body">쿼티에서는 여러 손가락을 독립적으로 입력할 수 있습니다. 딩굴은 한 손가락 핀치 방식을 유지합니다.</string>
+    <string name="xr_hold_repeat">XR 삭제·공백 길게 누르기 반복</string>
+    <string name="xr_hold_repeat_body">전용 삭제·공백 키를 제자리에서 420ms 이상 유지하면 반복합니다. 떼거나 움직이면 멈춥니다.</string>
+    <string name="xr_delete_word">단어 삭제</string>
 </resources>

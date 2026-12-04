@@ -36,10 +36,17 @@ enum XrInputMode implements SettingsLabelOption {
 
     static KeyboardLayoutProfiles profiles(KeyboardLayoutProfiles stored, boolean enabled,
             EditorInputPolicy policy) {
+        return profiles(stored, enabled, policy, false, false);
+    }
+
+    static KeyboardLayoutProfiles profiles(KeyboardLayoutProfiles stored, boolean enabled,
+            EditorInputPolicy policy, boolean hangulQwerty, boolean englishQwerty) {
         if (!enabled) return stored;
-        // Preserve full ASCII access for login, URL, email and raw editors.
-        return new KeyboardLayoutProfiles(KeyboardLayoutProfile.DINGUL,
-                policy.preferAsciiLayout ? KeyboardLayoutProfile.QWERTY : KeyboardLayoutProfile.DINGUL,
+        // XR layout preferences are independent of mobile and cannot override ASCII requirements.
+        return new KeyboardLayoutProfiles(
+                hangulQwerty ? KeyboardLayoutProfile.QWERTY : KeyboardLayoutProfile.DINGUL,
+                policy.preferAsciiLayout || englishQwerty
+                        ? KeyboardLayoutProfile.QWERTY : KeyboardLayoutProfile.DINGUL,
                 stored.dingulDotEnterKeyEnabled);
     }
 }

@@ -2,6 +2,18 @@
 
 ## 2026-12-03 Android XR IME alpha (experimental branch)
 
+Alpha.7 lowers XR direction sensitivity by increasing key-size-based
+distance (~33% for ordinary keys), enlarges the center zone and retains the
+selected mapping in a 240ms nonblocking confirmation cap. Dedicated
+delete/space hold repeat uses per-pointer ownership, no extra release tap,
+and bypasses English auto-period for repeated space. XR QWERTY tracks
+independent pointer IDs and has local per-key feedback; XR Dingul is single
+pinch. Korean/English XR QWERTY preferences default OFF; ASCII remains forced.
+Added focused tests for center/threshold, repeat policy, repeated-space
+punctuation and independent pointer sessions; lifecycle source contract
+also checks onFinishInput. Alpha.6 CI 47285087810 succeeded. User reports
+improved alpha.6 use but excessive sensitivity; alpha.7 calibration and
+simultaneous XR hand-event delivery remain unverified.
 Alpha.6 enables independently configurable adaptive distance (88–120% of
 base), gap-only magnetic focus (14dp default; key-size cap and hover
 hysteresis), spatial dead-zone smoothing and sticky directional preview.

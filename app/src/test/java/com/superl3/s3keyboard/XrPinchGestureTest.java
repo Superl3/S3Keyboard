@@ -90,12 +90,25 @@ public class XrPinchGestureTest {
     }
 
     @Test public void distanceScalesWithKeySizeAndPreference() {
-        assertEquals(24f, XrPinchGesture.thresholdPx(100f, 1f), 0.001f);
-        assertEquals(24f, XrPinchGesture.thresholdPx(40f, 2f), 0.001f);
-        assertEquals(56f, XrPinchGesture.thresholdPx(1000f, 2f), 0.001f);
-        assertEquals(14.4f, XrPinchGesture.thresholdPx(100f, 1f, 60), 0.001f);
-        assertEquals(36f, XrPinchGesture.thresholdPx(100f, 1f, 150), 0.001f);
-        assertEquals(8f, XrPinchGesture.thresholdPx(10f, 1f, 0), 0.001f);
+        assertEquals(32f, XrPinchGesture.thresholdPx(100f, 1f), 0.001f);
+        assertEquals(32f, XrPinchGesture.thresholdPx(40f, 2f), 0.001f);
+        assertEquals(72f, XrPinchGesture.thresholdPx(1000f, 2f), 0.001f);
+        assertEquals(19.2f, XrPinchGesture.thresholdPx(100f, 1f, 60), 0.001f);
+        assertEquals(48f, XrPinchGesture.thresholdPx(100f, 1f, 150), 0.001f);
+        assertEquals(12f, XrPinchGesture.thresholdPx(10f, 1f, 0), 0.001f);
+    }
+
+    @Test public void largerDefaultDistancePreservesCenterAndPreview() {
+        XrPinchGesture g = new XrPinchGesture(XrPinchGesture.thresholdPx(100f, 1f), true, true, true);
+        assertNull(g.move(8, 1, ALL));
+        assertEquals(GestureAction.TAP, g.selection());
+        assertEquals(GestureAction.TAP, g.release(8, 1, 100, false, ALL));
+        XrPinchGesture direction = new XrPinchGesture(32, true, true, true);
+        assertNull(direction.move(12, 0, ALL));
+        assertEquals(GestureAction.RIGHT, direction.selection());
+        assertNull(direction.move(23, 0, ALL));
+        assertEquals(GestureAction.RIGHT, direction.move(29, 0, ALL));
+        assertNull(direction.release(0, 0, 100, false, ALL));
     }
 
     @Test public void adaptiveClearAxisCommitsEarlyWithoutSpeedPenalty() {

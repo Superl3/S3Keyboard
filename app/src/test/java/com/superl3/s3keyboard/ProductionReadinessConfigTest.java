@@ -1527,12 +1527,14 @@ public final class ProductionReadinessConfigTest {
         assertTrue(view.contains("emitValue(value);\n        if (!activeTouches.contains(state))"));
         assertTrue(view.contains("void cancelActiveGestureSession()"));
         // Keep the three original mobile cancellation sites; XR additionally
-        // clears a held pinch on input start and input-view finish.
+        // clears held pinches on input start, input finish and input-view finish.
         assertEquals(3, countOccurrences(service,
                 "if (inputView != null) {\n            inputView.cancelActiveGestureSession();"));
-        assertEquals(2, countOccurrences(service,
+        assertEquals(3, countOccurrences(service,
                 "if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
-        assertEquals(5, countOccurrences(service, "inputView.cancelActiveGestureSession();"));
+        assertEquals(6, countOccurrences(service, "inputView.cancelActiveGestureSession();"));
+        assertTrue(service.contains("public void onFinishInput() {\n"
+                + "        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
         assertTrue(service.contains("super.onStartInput(attribute, restarting);\n"
                 + "        if (inputView != null && xrInputEnabled) inputView.cancelActiveGestureSession();"));
         assertTrue(service.contains("public void onFinishInputView(boolean finishingInput) {\n"

@@ -10,24 +10,34 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
 - Settings > Android/IME > Android XR / AURA input: Auto / On / Off.
   Auto uses the XR software feature flags. On is a manual override for devices
   without those flags or for emulator tests; Off restores ordinary touch.
-- Runtime Korean/English Dingul for ordinary editors; full English QWERTY for
-  ASCII-preferred editors; numeric/PIN/phone surfaces and explicit Remote mode
-  remain supported by their existing policy. Stored phone layout preferences
-  are not overwritten. Overlay and watch presentation are inactive in XR.
+- Runtime Korean/English Dingul for ordinary editors by default; independent
+  XR Korean/English QWERTY options allow full layouts without changing mobile
+  preferences. ASCII-preferred editors still force English QWERTY. QWERTY
+  tracks each pointer ID independently, commits on the corresponding release
+  or direction crossing, and keeps other fingers active. Overlapping taps
+  commit in release order; directions commit in crossing order. Dingul
+  remains single-pinch and cancels on extra pointers. Actual simultaneous
+  hand delivery depends on Android XR. Numeric/PIN/phone and Remote policies
+  remain supported. Overlay and watch presentation are inactive in XR.
 - Pinch at a visible key. A mapped cardinal direction commits immediately on
   reaching the threshold, without waiting for release. The first valid crossing
   wins; further movement and release are consumed without duplicate output.
   Batched MotionEvent history is processed in order. If no valid crossing or
   significant invalid excursion occurred, release commits the center mapping.
-  Before the crossing, preview begins at 40% of the commit distance and the
+  Before the crossing, preview begins at 36% of the commit distance and the
   direction may be corrected. Diagonal/unmapped threshold crossings do not
   silently become a center tap; they can recover to a valid cardinal direction.
-  Invalid coordinates and pre-commit cancel/multi-pointer events abort the gesture.
+  Invalid coordinates and pre-commit cancellation abort the gesture; extra
+  pointers abort only the single-pinch Dingul path.
   An already-committed character is not rolled back by a later cancel.
   Center release is the default even after a hold. Optional existing mapped
   long-press commands (650ms, stationary release) can be enabled in settings.
-- The XR base direction distance is independently adjustable from 60–150% of
-  the previous key-size-based threshold (default 100%, base minimum 8dp).
+- The XR base direction distance is independently adjustable from 60–180%
+  (default 100%). Alpha.7 increases the key-size factor from 24% to 32%,
+  default bounds from 12–28dp to 16–36dp, and floor to 12dp.
+  Existing percentage preferences are retained. Center dead-zone is enlarged
+  to 30% of effective distance; no acceleration heuristic or time gate is
+  introduced for directional commit. Subthreshold release remains a center tap.
 - Four XR-only stability options are independently enabled by default and can
   be disabled in Android/IME settings:
   - Adaptive threshold: bounded to 88–120% of the configured base. Clear
@@ -41,7 +51,7 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
     hover within the radius may win by at most 2dp. Delete, enter and other
     command keys require direct hits. Hover and initial pinch use the same
     resolver; the chosen key and raw gesture origin remain fixed until commit.
-  - Dead-zone smoothing: a spatial smoothstep ramp between 28% and 55% of
+  - Dead-zone smoothing: a spatial smoothstep ramp between 30% and 52% of
     effective distance reduces small foreground-key motion. Center/preview
     hysteresis does not filter or delay the actual commit coordinates.
   - Sticky direction: retain a mapped cardinal preview through mild diagonal
@@ -49,7 +59,7 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
     strict 1.18 axis-dominance rule still decides immediate commit. A diagonal
     or unmapped crossing cannot commit via a stale preview.
   These defaults are provisional until AURA testing; disabling all four
-  restores alpha.5 fixed-distance/direct-hit behavior.
+  restores fixed-distance/direct-hit behavior using the new base distance.
 - While pressed, the entire rear keyboard recedes to 96% scale, 50% opacity
   and 47% RGB brightness; the original selected key is omitted. A single
   opaque enlarged key (122%, bounded to the IME viewport) follows the
@@ -60,10 +70,12 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   directional hints and a subtle threshold progress rail. Ambiguous/unmapped
   directions show a cancel mark. Optional Hide Rear skips drawing the entire
   keyboard canvas during a pinch (the floating panel grip is a separate view).
-  On commit the normal keyboard returns immediately and a 90ms nonblocking
-  outline indicates confirmation; optional directional system click sound is
-  off by default. No artificial delay, dwell timer or character content is
-  added to the feedback. This is simulated depth inside the existing IME canvas,
+  On commit the normal keyboard returns immediately; an opaque confirmation
+  cap displays the selected mapping and direction arrow for up to 240ms,
+  without delaying the next pinch or dispatch. QWERTY uses local key feedback
+  rather than dimming the keyboard, so simultaneous targets remain visible.
+  Optional directional system click sound is off by default. Context-dependent
+  vowel commands display their key legend rather than a predicted composed syllable. This is simulated depth inside the existing IME canvas,
   not an independent spatial panel. Neither hit testing nor gesture thresholds
   use the animated geometry.
 - Hover highlighting is best effort; the input path never requires hover.
@@ -78,9 +90,15 @@ View MotionEvents to its window. Neither has been verified on AURA yet.
   disabled while floating to avoid blurring the full transparent window.
   Hand/eye tracking APIs, absolute touchpad positions, accessibility services,
   global input interception and new permissions are deliberately absent.
-- XR pointer events are separate from mobile touch learning, continuous
-  one-finger input, repeat and slide resolver. Delete is single press; repeat
-  and cursor drag repetition are deferred until device testing.
+- XR-only hold repeat (default ON): short press/release of dedicated delete
+  or space commits once; stationary hold starts at 420ms, then repeats at
+  100ms for delete or 140ms for space. Moving outside the center hold slop,
+  pointer loss, cancellation, input/view finish, or layout change stops it;
+  release after repeat does not emit an extra tap. Repeat spaces bypass
+  English double-space punctuation. The Dingul dot/vowel/Enter combined key
+  is excluded to preserve its mappings. Cursor drag repeat is deferred.
+  Other XR input remains separate from mobile touch learning and continuous
+  one-finger input.
 
 ## Puck verification (not performed)
 
