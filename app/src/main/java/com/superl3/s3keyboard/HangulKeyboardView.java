@@ -2539,7 +2539,6 @@ public final class HangulKeyboardView extends View
         panelGlassShader = null;
         for (KeySlot slot : keySlots) {
             slot.idleFaceShader = null;
-            slot.pressedFaceShader = null;
             slot.acrylicSurfaceShader = null;
         }
     }
@@ -4045,15 +4044,10 @@ public final class HangulKeyboardView extends View
         }
         LinearGradient shader;
         boolean idle = pressProgress <= 0f;
-        boolean pressed = pressProgress >= 1f;
         if (idle && keySlot.idleFaceShader != null
                 && keySlot.idleFaceColor == faceColor
                 && keySlot.idleFaceTop == bounds.top && keySlot.idleFaceBottom == bounds.bottom) {
             shader = keySlot.idleFaceShader;
-        } else if (pressed && keySlot.pressedFaceShader != null
-                && keySlot.pressedFaceColor == faceColor
-                && keySlot.pressedFaceTop == bounds.top && keySlot.pressedFaceBottom == bounds.bottom) {
-            shader = keySlot.pressedFaceShader;
         } else {
             int[] colors = keyFaceGradientColors(faceColor, pressProgress);
             shader = new LinearGradient(
@@ -4069,11 +4063,6 @@ public final class HangulKeyboardView extends View
                 keySlot.idleFaceColor = faceColor;
                 keySlot.idleFaceTop = bounds.top;
                 keySlot.idleFaceBottom = bounds.bottom;
-            } else if (pressed) {
-                keySlot.pressedFaceShader = shader;
-                keySlot.pressedFaceColor = faceColor;
-                keySlot.pressedFaceTop = bounds.top;
-                keySlot.pressedFaceBottom = bounds.bottom;
             }
         }
         keyPaint.setShader(shader);
@@ -5905,9 +5894,6 @@ public final class HangulKeyboardView extends View
         LinearGradient idleFaceShader;
         int idleFaceColor;
         float idleFaceTop, idleFaceBottom;
-        LinearGradient pressedFaceShader;
-        int pressedFaceColor;
-        float pressedFaceTop, pressedFaceBottom;
         LinearGradient acrylicSurfaceShader;
 
         KeySlot(

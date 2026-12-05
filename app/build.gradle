@@ -2,8 +2,8 @@ plugins {
     id "com.android.application"
 }
 
-def releaseVersionCode = providers.gradleProperty("S3_VERSION_CODE").orElse("20")
-def releaseVersionName = providers.gradleProperty("S3_VERSION_NAME").orElse("0.2.20")
+def releaseVersionCode = providers.gradleProperty("S3_VERSION_CODE").orElse("21")
+def releaseVersionName = providers.gradleProperty("S3_VERSION_NAME").orElse("0.2.21")
 
 android {
     namespace "com.superl3.s3keyboard"
