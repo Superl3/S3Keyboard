@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="newswipe_key_title">키 동작 편집</string>
+    <string name="newswipe_key_preview_help">실제 키보드 미리보기에서 키를 선택하고 방향과 동작을 지정하세요. 적용 전까지 저장하지 않습니다.</string>
+    <string name="newswipe_key_unreadable">지원하지 않거나 손상된 설정입니다. 기존 데이터를 보존하며 편집을 차단합니다.</string>
+    <string name="newswipe_key_accessible_picker">키 선택 (접근성 목록)</string>
+    <string name="newswipe_key_draft_count">변경 초안: 매핑된 키 %1$d개. 별표는 변경된 키입니다.</string>
+    <string name="newswipe_key_preview_mismatch">미리보기 배열이 변경되었습니다. 키 목록으로 선택하세요.</string>
+    <string name="newswipe_key_none">동작 없음</string>
+    <string name="newswipe_key_protected">보호된 입력 동작입니다. 기존 입력 및 필수 탭을 유지합니다.</string>
+    <string name="newswipe_key_assign">동작 지정</string>
+    <string name="newswipe_key_presets">엔터 프리셋</string>
+    <string name="newswipe_key_reset_key">이 키 복원</string>
+    <string name="newswipe_key_reset_all">전체 기본값 복원</string>
+    <string name="newswipe_key_apply">적용</string>
+    <string name="newswipe_key_inherit">기존 동작 사용</string>
+    <string name="newswipe_key_unavailable">사용 불가</string>
+    <string name="newswipe_key_literal">짧은 입력 문자열</string>
+    <string name="newswipe_key_invalid">잘못되었거나 보호된 매핑입니다. 변경하지 않았습니다.</string>
+    <string name="newswipe_key_order">하단 기능키 순서</string>
+    <string name="newswipe_key_order_help">레이아웃 엔진에 전달할 순서입니다. 목록에서 순서를 확인하며 통합 후 실제 배열에 적용됩니다. 필수 키는 유지됩니다.</string>
+    <string name="newswipe_key_hidden">숨김</string>
+    <string name="newswipe_key_show">표시</string>
+    <string name="newswipe_key_hide">숨김</string>
+    <string name="newswipe_key_move_up">앞으로 이동</string>
+    <string name="newswipe_key_move_down">뒤로 이동</string>
+    <string name="newswipe_key_reset_order">기본 순서 복원</string>
+    <string name="newswipe_key_conflict">저장된 매핑이 변경되었거나 저장할 수 없습니다. 편집기를 다시 여세요.</string>
+    <string name="newswipe_key_import">JSON 가져오기</string>
+    <string name="newswipe_key_export">JSON 내보내기</string>
+    <string name="newswipe_key_import_confirm">현재 초안을 가져온 매핑으로 교체할까요?</string>
+    <string name="newswipe_key_io_error">매핑 파일을 읽거나 쓸 수 없습니다.</string>
+    <string name="newswipe_key_exported">매핑을 내보냈습니다.</string>
+    <string-array name="newswipe_key_directions">
+        <item>탭</item>
+        <item>위로 밀기</item>
+        <item>아래로 밀기</item>
+        <item>왼쪽 밀기</item>
+        <item>오른쪽 밀기</item>
+        <item>길게 누르기</item>
+    </string-array>
+    <string-array name="newswipe_key_surfaces">
+        <item>일반</item>
+        <item>검색</item>
+        <item>여러 줄</item>
+    </string-array>
+    <string-array name="newswipe_key_actions">
+        <item>공백</item>
+        <item>엔터</item>
+        <item>줄바꿈</item>
+        <item>백스페이스</item>
+        <item>단어 삭제</item>
+        <item>언어 전환</item>
+        <item>설정</item>
+        <item>빠른 설정</item>
+        <item>키보드 옵션</item>
+        <item>클립보드</item>
+        <item>커서 왼쪽</item>
+        <item>커서 오른쪽</item>
+        <item>교정·원문 복원 패널</item>
+        <item>실행 취소</item>
+        <item>텍스트 편집 패널</item>
+        <item>이모지 패널</item>
+        <item>현재 단어 교정</item>
+        <item>문장 교정</item>
+        <item>원문 복원</item>
+        <item>커서 위 (편집 패널)</item>
+        <item>커서 아래 (편집 패널)</item>
+    </string-array>
+    <string-array name="newswipe_key_preset_labels">
+        <item>기존 동작</item>
+        <item>위로 밀어 교정 패널</item>
+        <item>위로 밀어 편집</item>
+    </string-array>
+</resources>
