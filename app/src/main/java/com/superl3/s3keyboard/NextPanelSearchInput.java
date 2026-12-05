@@ -16,20 +16,22 @@ final class NextPanelSearchInput {
     private final Query query = new Query();
     private final Consumer<String> changed;
     private final TextView display;
-    private final LinearLayout keys;
+    private final LinearLayout keys, controls;
     private final ScrollView keyScroll;
     private final String hint;
-    private boolean korean = "ko".equals(Locale.getDefault().getLanguage()), shifted;
+    private boolean korean, shifted;
     private Consumer<Boolean> visibilityChanged = expanded -> {};
 
     NextPanelSearchInput(LinearLayout root, String hint, Consumer<String> changed) {
         this.changed = changed;
         this.hint = hint;
+        Locale locale = root.getResources().getConfiguration().locale;
+        korean = locale != null && "ko".equals(locale.getLanguage());
         LinearLayout bar = NextPanelUi.row(root);
-        display = NextPanelUi.button(bar, hint, this::toggleKeys);
+        display = NextPanelUi.compactButton(bar, hint, this::toggleKeys);
         display.setMaxLines(1);
         display.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        NextPanelUi.button(bar, "×", this::clear);
+        NextPanelUi.fixedWidth(NextPanelUi.compactButton(bar, "×", this::clear), 36);
         keys = new LinearLayout(root.getContext());
         keys.setOrientation(LinearLayout.VERTICAL);
         keyScroll = new ScrollView(root.getContext());
@@ -37,6 +39,8 @@ final class NextPanelSearchInput {
         keyScroll.addView(keys, new ScrollView.LayoutParams(-1, -2));
         root.addView(keyScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         keyScroll.setVisibility(View.GONE);
+        controls = NextPanelUi.row(root);
+        controls.setVisibility(View.GONE);
         buildKeys();
     }
 
@@ -46,6 +50,7 @@ final class NextPanelSearchInput {
 
     void setExpanded(boolean expanded) {
         keyScroll.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        controls.setVisibility(expanded ? View.VISIBLE : View.GONE);
         visibilityChanged.accept(expanded);
     }
 
@@ -54,24 +59,26 @@ final class NextPanelSearchInput {
 
     private void buildKeys() {
         keys.removeAllViews();
-        LinearLayout numbers = NextPanelUi.row(keys);
-        for (char ch : "1234567890".toCharArray()) NextPanelUi.button(numbers, String.valueOf(ch), () -> append(ch));
+        controls.removeAllViews();
         String[] rows = korean ? (shifted ? KO_SHIFT : KO) : EN;
         for (String letters : rows) {
             LinearLayout row = NextPanelUi.row(keys);
             for (int i = 0; i < letters.length(); i++) {
                 char ch = !korean && shifted ? Character.toUpperCase(letters.charAt(i)) : letters.charAt(i);
-                NextPanelUi.button(row, String.valueOf(ch), () -> append(ch));
+                NextPanelUi.compactButton(row, String.valueOf(ch), () -> append(ch)).setTextSize(14);
             }
         }
-        LinearLayout bottom = NextPanelUi.row(keys);
-        NextPanelUi.button(bottom, korean ? "EN" : "한글", () -> {
+        LinearLayout numbers = NextPanelUi.row(keys);
+        for (char ch : "1234567890".toCharArray())
+            NextPanelUi.compactButton(numbers, String.valueOf(ch), () -> append(ch)).setTextSize(14);
+        LinearLayout bottom = controls;
+        NextPanelUi.compactButton(bottom, korean ? "EN" : "한글", () -> {
             query.flush(); korean = !korean; shifted = false; buildKeys(); publish();
         });
-        NextPanelUi.button(bottom, "⇧", () -> { shifted = !shifted; buildKeys(); });
-        NextPanelUi.button(bottom, R.string.next_edit_space, () -> append(' '));
-        NextPanelUi.button(bottom, "⌫", this::backspace);
-        NextPanelUi.button(bottom, "✓", this::toggleKeys);
+        NextPanelUi.compactButton(bottom, "⇧", () -> { shifted = !shifted; buildKeys(); });
+        NextPanelUi.compactButton(bottom, R.string.next_edit_space, () -> append(' '));
+        NextPanelUi.compactButton(bottom, "⌫", this::backspace);
+        NextPanelUi.compactButton(bottom, "✓", this::toggleKeys);
     }
 
     private void append(char ch) {
@@ -93,6 +100,7 @@ final class NextPanelSearchInput {
         query.clear();
         display.setText(hint);
         keyScroll.setVisibility(View.GONE);
+        controls.setVisibility(View.GONE);
     }
 
     private void publish() {

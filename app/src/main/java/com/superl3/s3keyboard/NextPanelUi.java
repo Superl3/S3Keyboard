@@ -56,6 +56,52 @@ final class NextPanelUi {
         return view;
     }
 
+    // Compact chrome reserves a full content row even at the supported 150dp panel height.
+    static TextView compactButton(LinearLayout row, int label, Runnable action) {
+        return compactButton(row, row.getContext().getString(label), action);
+    }
+
+    static TextView compactButton(LinearLayout row, String label, Runnable action) {
+        TextView view = button(row, label, action);
+        view.setTextSize(12);
+        view.setSingleLine(true);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        view.setMinHeight(dp(row.getContext(), 26));
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+        int margin = dp(row.getContext(), 1);
+        params.setMargins(margin, margin, margin, margin);
+        view.setLayoutParams(params);
+        return view;
+    }
+
+    static void fixedWidth(TextView view, int widthDp) {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) view.getLayoutParams();
+        params.width = dp(view.getContext(), widthDp);
+        params.weight = 0;
+        view.setLayoutParams(params);
+    }
+
+    // Used only for the three edit command rows; larger panels gain larger targets.
+    static void stretchRows(LinearLayout content) {
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (!(child instanceof LinearLayout)) continue;
+            LinearLayout row = (LinearLayout) child;
+            LinearLayout.LayoutParams rowParams = (LinearLayout.LayoutParams) row.getLayoutParams();
+            rowParams.weight = 1;
+            row.setLayoutParams(rowParams);
+            for (int j = 0; j < row.getChildCount(); j++) {
+                View button = row.getChildAt(j);
+                button.setMinimumHeight(dp(row.getContext(), 30));
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
+                params.height = -1;
+                int margin = dp(row.getContext(), 1);
+                params.setMargins(margin, margin, margin, margin);
+                button.setLayoutParams(params);
+            }
+        }
+    }
+
     static GradientDrawable background(Context c, boolean selected) {
         SettingsUiPalette palette = SettingsUiPalette.from(c);
         GradientDrawable drawable = new GradientDrawable();
@@ -76,8 +122,12 @@ final class NextPanelUi {
     }
 
     static LinearLayout scroll(LinearLayout root) {
+        return scroll(root, false);
+    }
+
+    static LinearLayout scroll(LinearLayout root, boolean fillViewport) {
         ScrollView scroll = new ScrollView(root.getContext());
-        scroll.setFillViewport(false);
+        scroll.setFillViewport(fillViewport);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout list = new LinearLayout(root.getContext());
         list.setOrientation(LinearLayout.VERTICAL);

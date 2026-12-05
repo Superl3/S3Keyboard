@@ -48,18 +48,18 @@ final class NextClipboardPanelController {
         saved = new TextToolsStore(context);
         root = NextPanelUi.root(context);
         LinearLayout header = NextPanelUi.row(root);
-        NextPanelUi.button(header, R.string.next_edit_back, () -> { if (active()) host.back(); });
-        pins = NextPanelUi.button(header, R.string.next_edit_pinned, () -> {
+        NextPanelUi.compactButton(header, R.string.next_edit_back, () -> { if (active()) host.back(); });
+        pins = NextPanelUi.compactButton(header, R.string.next_edit_pinned, () -> {
             if (active()) { pinnedOnly = !pinnedOnly; NextPanelUi.selected(pins, pinnedOnly); render(); }
         });
         TextView[] clear = new TextView[1];
-        clear[0] = NextPanelUi.button(header, R.string.next_edit_clear_history, () -> {
+        clear[0] = NextPanelUi.compactButton(header, R.string.next_edit_clear_history, () -> {
             if (!active()) return;
             if (confirmClear) { clipboard.clear(); confirmClear = false; render(); }
             else confirmClear = true;
             clear[0].setText(confirmClear ? R.string.next_edit_confirm_clear : R.string.next_edit_clear_history);
         });
-        NextPanelUi.button(header, R.string.next_edit_close, () -> { if (active()) host.dismiss(); });
+        NextPanelUi.compactButton(header, R.string.next_edit_close, () -> { if (active()) host.dismiss(); });
         search = new NextPanelSearchInput(root, context.getString(R.string.next_edit_clipboard_search), value -> {
             if (active()) {
                 query = value;
@@ -70,6 +70,7 @@ final class NextClipboardPanelController {
         status = NextPanelUi.status(root);
         search.setVisibilityListener(expanded -> {
             int visibility = expanded ? View.GONE : View.VISIBLE;
+            header.setVisibility(visibility);
             ((View) list.getParent()).setVisibility(visibility);
             status.setVisibility(visibility);
             if (!expanded) render();

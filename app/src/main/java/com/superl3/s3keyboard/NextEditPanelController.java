@@ -48,11 +48,11 @@ final class NextEditPanelController {
             if (!active() || command == null || !run(command)) stopRepeat();
         });
         LinearLayout header = NextPanelUi.row(root);
-        NextPanelUi.button(header, R.string.next_edit_text_tools, () -> { if (active()) { stopRepeat(); host.openClipboard(); } });
-        NextPanelUi.button(header, R.string.next_edit_undo, () -> run(NextPanelSession.Command.UNDO));
-        NextPanelUi.button(header, R.string.next_edit_redo, () -> run(NextPanelSession.Command.REDO));
-        NextPanelUi.button(header, R.string.next_edit_close, this::dismiss);
-        LinearLayout content = NextPanelUi.scroll(root);
+        NextPanelUi.compactButton(header, R.string.next_edit_text_tools, () -> { if (active()) { stopRepeat(); host.openClipboard(); } });
+        NextPanelUi.compactButton(header, R.string.next_edit_undo, () -> run(NextPanelSession.Command.UNDO));
+        NextPanelUi.compactButton(header, R.string.next_edit_redo, () -> run(NextPanelSession.Command.REDO));
+        NextPanelUi.compactButton(header, R.string.next_edit_close, this::dismiss);
+        LinearLayout content = NextPanelUi.scroll(root, true);
         LinearLayout row = NextPanelUi.row(content);
         NextPanelUi.button(row, R.string.next_edit_doc_start, () -> extra(NextEditCommandExecutor.Extra.DOCUMENT_START));
         command(row, R.string.next_edit_line_start, NextPanelSession.Command.LINE_START, false);
@@ -74,7 +74,9 @@ final class NextEditPanelController {
         command(row, "↓", NextPanelSession.Command.MOVE_DOWN, true);
         command(row, R.string.next_edit_cut, NextPanelSession.Command.CUT, false);
         command(row, R.string.next_edit_paste, NextPanelSession.Command.PASTE, false);
+        NextPanelUi.stretchRows(content);
         status = NextPanelUi.status(root);
+        status.setVisibility(View.GONE);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {}
             @Override public void onViewDetachedFromWindow(View v) { stopRepeat(); selecting = false; }
@@ -140,7 +142,10 @@ final class NextEditPanelController {
 
     private void extra(NextEditCommandExecutor.Extra command) { if (active()) report(host.extra(command)); }
     private void report(boolean accepted) {
-        if (status != null) status.setText(accepted ? "" : root.getContext().getString(R.string.next_edit_unsupported));
+        if (status != null) {
+            status.setText(accepted ? "" : root.getContext().getString(R.string.next_edit_unsupported));
+            status.setVisibility(accepted ? View.GONE : View.VISIBLE);
+        }
     }
     private void stopRepeat() {
         if (repeat != null) repeat.stop();
