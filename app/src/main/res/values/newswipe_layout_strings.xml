@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_layout_title">화면별 키보드 배열</string>
+    <string name="next_layout_choose_window">화면 프로필 선택</string>
+    <string name="next_layout_compact_portrait">작은 화면 / 세로</string>
+    <string name="next_layout_compact_landscape">작은 화면 / 가로</string>
+    <string name="next_layout_medium_portrait">중간 화면 / 세로</string>
+    <string name="next_layout_medium_landscape">중간 화면 / 가로</string>
+    <string name="next_layout_expanded_portrait">큰 화면 / 세로</string>
+    <string name="next_layout_expanded_landscape">큰 화면 / 가로</string>
+    <string name="next_layout_full">전체 폭</string>
+    <string name="next_layout_left">왼손</string>
+    <string name="next_layout_right">오른손</string>
+    <string name="next_layout_balanced">중앙 균형</string>
+    <string name="next_layout_split">QWERTY 분리</string>
+    <string name="next_layout_preview_help">기준 화면의 배열 미리보기입니다. 외곽선은 터치 영역, 점은 제스처 시작점입니다. IME 통합 이후 저장 프로필이 활성화됩니다.</string>
+    <string name="next_layout_preview_ok">배열 미리보기</string>
+    <string name="next_layout_split_unavailable">이 너비 또는 딩굴에서는 분리 배열을 지원하지 않아 전체 폭으로 표시합니다.</string>
+    <string name="next_layout_small_hit">일부 키의 터치 영역이 24dp보다 작습니다.</string>
+    <string name="next_layout_preview_error">이 프로필을 미리 볼 수 없습니다.</string>
+    <string name="next_layout_remote_disabled">원격 입력에는 화면 프로필을 적용하지 않습니다.</string>
+    <string name="next_layout_storage_error">프로필을 읽거나 저장하지 못했습니다.</string>
+    <string name="next_layout_saved">화면 프로필을 별도로 저장했습니다.</string>
+    <string name="next_layout_save">프로필 저장</string>
+    <string name="next_layout_inherit">기존 설정 사용</string>
+    <string name="next_layout_height">키보드 높이</string>
+    <string name="next_layout_left_margin">왼쪽 여백</string>
+    <string name="next_layout_right_margin">오른쪽 여백</string>
+    <string name="next_layout_key_gap">키 간격</string>
+    <string name="next_layout_row_gap">행 간격</string>
+    <string name="next_layout_function_width">기능키 폭</string>
+    <string name="next_layout_top_padding">상단 여백</string>
+    <string name="next_layout_bottom_padding">하단 여백</string>
+    <string name="next_layout_bottom_gap">하단 행 간격</string>
+    <string name="next_layout_number_gap">숫자줄 간격</string>
+    <string name="next_layout_special_gap">딩굴 기능열 간격</string>
+    <string name="next_layout_dingul_width">딩굴 기능열 폭</string>
+    <string name="next_layout_board_width">한 손 및 중앙 배열 폭</string>
+    <string name="next_layout_split_gap">분리 배열 중앙 간격</string>
+    <string name="next_layout_number_row">숫자줄</string>
+    <string name="next_layout_cursor_pad">분리 배열의 중앙을 커서 터치패드로 사용</string>
+    <string name="next_layout_function_order">하단 키 순서 (기존 동작 유지)</string>
+    <string name="next_layout_value">%1$s: %2$d %3$s</string>
+    <string name="next_layout_move_up">위</string>
+    <string name="next_layout_move_down">아래</string>
+</resources>
