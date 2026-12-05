@@ -36,13 +36,15 @@ final class NextInputTrace {
     private final Map<Long, Event> latest = new LinkedHashMap<>();
     private NextEditorSession session;
     private long nextSequence;
+    private long evictedEvents;
 
     void start(NextEditorSession editor, boolean optedIn) {
         stop();
         if (optedIn && editor != null && editor.isOpen() && editor.policy.customKeys) session = editor;
     }
 
-    void stop() { session = null; events.clear(); latest.clear(); }
+    void stop() { session = null; events.clear(); latest.clear(); evictedEvents = 0; }
+    long evictedEvents() { return evictedEvents; }
     boolean enabled() { return session != null && session.isOpen(); }
 
     long begin(int pointerId, long uptimeNanos) {
@@ -68,7 +70,7 @@ final class NextInputTrace {
     }
 
     private void append(Event event) {
-        if (events.size() == MAX_EVENTS) events.removeFirst();
+        if (events.size() == MAX_EVENTS) { events.removeFirst(); evictedEvents++; }
         events.addLast(event);
     }
 

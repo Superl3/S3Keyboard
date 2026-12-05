@@ -52,6 +52,8 @@ public final class NextCustomKeyEditorActivity extends Activity {
     private String selected;
     private GestureAction gesture = GestureAction.TAP;
     private HangulKeyboardView preview;
+    private final NextEditorSession previewSession = new NextEditorSession(NextEditorSession.Policy.from(
+            EditorInputPolicy.DEFAULT, android.text.InputType.TYPE_CLASS_TEXT, 0, false, false));
     private PreviewOverlay overlay;
     private Spinner keyPicker;
     private LinearLayout inspector, layoutPanel;
@@ -238,7 +240,7 @@ public final class NextCustomKeyEditorActivity extends Activity {
         content.addView(file);
         content.addView(button(s(R.string.newswipe_key_reset_all), false,
                 () -> confirm(R.string.newswipe_key_reset_all, () -> {
-                    draft = NextCustomKeyStore.Document.EMPTY; refreshControls();
+                    draft = NextCustomKeyStore.Document.EMPTY; updateDraftPreview(); refreshControls();
                 })));
         LinearLayout actions = row();
         addButton(actions, button(s(android.R.string.cancel), false, this::finish));
@@ -261,16 +263,27 @@ public final class NextCustomKeyEditorActivity extends Activity {
         preview.setSettings(settings);
         preview.setLayoutProfiles(effective);
         preview.setKeyboardSurface(surface);
-        preview.post(this::refreshPreview);
+        updateDraftPreview();
         refreshControls();
     }
 
-    /** The preview owns different factory instances. Match only the verified original sequence,
+    private void updateDraftPreview() {
+        if (preview == null || catalog == null) return;
+        preview.setNextKeyMapping(draft, previewSession);
+        preview.post(this::refreshPreview);
+    }
+
+    /** The preview owns different factory instances. Match only the verified resolved sequence,
      * never labels, theme overrides, coordinates, or a guessed duplicate occurrence. */
     private void refreshPreview() {
         if (catalog == null) return;
-        List<GestureKey> originals = new ArrayList<>(catalog.keys().values());
-        List<String> originalIds = new ArrayList<>(catalog.keys().keySet());
+        List<GestureKey> originals = new ArrayList<>();
+        List<String> originalIds = new ArrayList<>();
+        for (KeyboardRow row : NextRuntimeKeys.rows(factoryRows, catalog, draft, previewSession)) {
+            for (GestureKey key : row.keys) {
+                originals.add(key); originalIds.add(catalog.idOf(key, false));
+            }
+        }
         Map<String, RectF> matched = new LinkedHashMap<>();
         Map<String, GestureKey> matchedKeys = new LinkedHashMap<>(catalog.keys());
         int index = 0;
@@ -398,6 +411,7 @@ public final class NextCustomKeyEditorActivity extends Activity {
             NextCustomKeyStore.Document next = change.run();
             NextCustomKeyStore.encode(next); // enforce total size before modifying draft
             draft = next;
+            updateDraftPreview();
             refreshControls();
         } catch (IllegalArgumentException ex) { message(R.string.newswipe_key_invalid); }
     }

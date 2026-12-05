@@ -289,6 +289,57 @@ final class NextLearnedScoreProvider implements NextLearningContract.Provider, A
         admin(expectedEpoch, (next, time) -> { next.recoveryConsentRequired = false; return true; }, completion);
     }
 
+    interface EncryptedExport { void complete(byte[] encrypted); }
+
+    /** Explicit backup only. Raw state never leaves the single-writer worker. */
+    void exportEncrypted(char[] password, long expected, EncryptedExport completion) {
+        if (!NextEncryptedDictionaryBackup.validPassword(password) || completion == null) {
+            if (completion != null) completion.complete(null);
+            return;
+        }
+        char[] secret = password.clone();
+        if (!queue.offer(() -> {
+            byte[] result = null, plain = null;
+            try {
+                Publication current = publication;
+                if (!closed && current != null && current.epoch == expected && state != null
+                        && !state.recoveryConsentRequired) {
+                    NextLanguageLearningStore.State snapshot = state.copy();
+                    snapshot.prune(now());
+                    plain = NextLanguageLearningStore.encode(snapshot);
+                    byte[] encrypted = NextEncryptedDictionaryBackup.encrypt(plain, secret);
+                    Publication live = publication;
+                    if (!closed && live != null && live.epoch == expected) result = encrypted;
+                }
+            } catch (IOException | java.security.GeneralSecurityException | RuntimeException unavailable) {
+                // Export failure must not disable a valid local dictionary.
+            } finally {
+                java.util.Arrays.fill(secret, '\0');
+                if (plain != null) java.util.Arrays.fill(plain, (byte)0);
+            }
+            completion.complete(result);
+        })) {
+            java.util.Arrays.fill(secret, '\0');
+            completion.complete(null);
+        }
+    }
+
+    void restoreBackup(NextLanguageLearningStore.State backup, long expected,
+                       NextLearningContract.Completion completion) {
+        if (backup == null || backup.recoveryConsentRequired) {
+            complete(completion, NextLearningContract.Mutation.FAILED);
+            return;
+        }
+        NextLanguageLearningStore.State copy = backup.copy();
+        admin(expected, (next, time) -> {
+            next.entries.clear(); next.entries.putAll(copy.entries);
+            next.blocked.clear(); next.blocked.addAll(copy.blocked);
+            next.recoveryConsentRequired = false;
+            next.prune(time);
+            return true;
+        }, completion);
+    }
+
     /** Management is available while learning is opted out so users can always delete. */
     private void admin(long expected, Change change, NextLearningContract.Completion completion) {
         Objects.requireNonNull(completion);

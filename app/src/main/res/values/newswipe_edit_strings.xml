@@ -45,4 +45,6 @@
     <string name="next_edit_mode_context">추천</string>
     <string name="next_edit_mode_favorites">즐겨찾기</string>
     <string name="next_edit_mode_recent">최근</string>
+    <string name="next_edit_paste_image">이미지 붙여넣기</string>
+    <string name="next_edit_image_unavailable">지원하는 이미지가 없거나 입력이 거부되었습니다.</string>
 </resources>

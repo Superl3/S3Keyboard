@@ -932,7 +932,7 @@ public final class ProductionReadinessConfigTest {
         String ids = readWorkspaceFile("app/src/main/res/values/ids.xml");
 
         assertTrue(provider.contains(
-                "String description = KeyboardKeyAccessibilityLabel.describe(view.getContext(), keySlot.key)"));
+                "String description = KeyboardKeyAccessibilityLabel.describe(view.getContext(), presentation)"));
         assertTrue(provider.contains("info.setContentDescription(description)"));
         assertTrue(provider.contains("info.setText(description)"));
         assertTrue(provider.contains("info.setFocusable(true)"));
@@ -1533,8 +1533,8 @@ public final class ProductionReadinessConfigTest {
         assertTrue(view.contains("SingleTapCommitModePolicy.pausesTapHoldForMovement("));
         assertTrue(policy.contains("static SelectedRelease resolveSelectedRelease("));
         assertTrue(policy.contains("!KeyboardCommands.CMD_NOOP.equals(value)"));
-        assertTrue(view.contains("selected.key.mappedValueFor(action)"));
-        assertTrue(view.contains("keySlot.key.mappedValueFor(state.activeAction)"));
+        assertTrue(view.contains("nextValue(selected.key, action, true)"));
+        assertTrue(view.contains("nextValue(keySlot.key, state.activeAction, true)"));
         assertFalse(view.contains("pendingSingleTapOutput"));
         assertFalse(view.contains("pendingSingleTapCommitRunnable"));
         assertTrue(view.contains("gestureStateForKeySlot(state, keySlot).isLocked()"));

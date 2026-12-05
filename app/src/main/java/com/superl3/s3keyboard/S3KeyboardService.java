@@ -69,6 +69,9 @@ public final class S3KeyboardService extends InputMethodService {
     private PopupWindow quickSettingsPopup;
     private View textActionOverlayView;
     private NextEditorSession nextSession;
+    private final NextTypedWordTracker nextTypedWord = new NextTypedWordTracker();
+    private NextPersonalizationRuntime.Evidence nextTypedWordPermit = NextPersonalizationRuntime.Evidence.EMPTY;
+    private boolean nextTypedWordAttempted;
     private final NextInputTrace nextInputTrace = new NextInputTrace();
     private KoreanCorrectionEngine nextCorrection;
     private NextCorrectionEditor.Undo nextUndo;
@@ -605,6 +608,7 @@ public final class S3KeyboardService extends InputMethodService {
                 newSelEnd,
                 candidatesStart,
                 candidatesEnd);
+        if (nextTypedWord.active(nextSession)) nextTypedWord.selection(newSelStart, newSelEnd);
         if (nextSession != null && !nextCorrectionApplying && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
             // Delayed selection notifications from our own finishComposingText can arrive
             // after a correction request. Check the actual live editor, not callback order alone.
@@ -647,6 +651,7 @@ public final class S3KeyboardService extends InputMethodService {
             return;
         }
         if (selectionMismatch) {
+            nextTypedWord.reset();
             InputConnection inputConnection = getCurrentInputConnection();
             if (inputConnection != null) {
                 releaseCurrentCompositionForExternalCursorMove(inputConnection);
@@ -667,6 +672,7 @@ public final class S3KeyboardService extends InputMethodService {
         }
         if (nextSession != null) nextSession.invalidate();
         cancelNextCorrection();
+        prepareNextTypedWord(value, inputConnection);
         if (!KeyboardCommands.CMD_UNDO.equals(value)
                 && !KeyboardCommands.CMD_CORRECT_TEXT.equals(value)
                 && !KeyboardCommands.CMD_NEXT_WORD.equals(value)
@@ -677,6 +683,7 @@ public final class S3KeyboardService extends InputMethodService {
         try {
             KeyboardCommandDispatcher.dispatch(value, commandDispatchTarget);
         } finally {
+            finishNextEditorEvidence();
             commandDispatchInputConnection = null;
         }
     }
@@ -930,6 +937,7 @@ public final class S3KeyboardService extends InputMethodService {
                 ? dingulCenterReplacementVowel(previousVowel)
                 : dingulWideReplacementVowel(previousVowel);
         if (replacementVowel != '\0') {
+            nextTypedWord.reset();
             InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
             automata.reset();
             for (int i = 0; i < decomposed.length(); i++) {
@@ -949,6 +957,7 @@ public final class S3KeyboardService extends InputMethodService {
             return false;
         }
 
+        nextTypedWord.reset();
         InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
         automata.reset();
         for (int i = 0; i < decomposed.length(); i++) {
@@ -1087,7 +1096,9 @@ public final class S3KeyboardService extends InputMethodService {
 
     private void inputEnglishText(InputConnection inputConnection, String text) {
         String committedText = englishShiftState.applyToInput(text);
-        recordNextEditorAcceptance(InputConnectionTextOperator.commitText(inputConnection, committedText));
+        boolean accepted = InputConnectionTextOperator.commitText(inputConnection, committedText);
+        recordNextEditorAcceptance(accepted);
+        if (nextTypedWord.active(nextSession)) nextTypedWord.append(committedText, accepted);
         qwertyInputAssistant.reset();
     }
 
@@ -1190,6 +1201,7 @@ public final class S3KeyboardService extends InputMethodService {
             return false;
         }
 
+        nextTypedWord.reset();
         InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
         automata.reset();
         String committed = automata.input(previous);
@@ -1213,6 +1225,7 @@ public final class S3KeyboardService extends InputMethodService {
             return false;
         }
 
+        nextTypedWord.reset();
         InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
         automata.reset();
         for (int i = 0; i < decomposed.length(); i++) {
@@ -1227,7 +1240,9 @@ public final class S3KeyboardService extends InputMethodService {
 
     private void commitAutomataFragment(InputConnection inputConnection, String committed) {
         if (!committed.isEmpty()) {
-            InputConnectionTextOperator.commitTextReplacingComposing(inputConnection, committed);
+            boolean accepted = InputConnectionTextOperator.commitTextReplacingComposing(inputConnection, committed);
+            recordNextEditorAcceptance(accepted);
+            if (nextTypedWord.active(nextSession)) nextTypedWord.append(committed, accepted);
         }
     }
 
@@ -1289,8 +1304,17 @@ public final class S3KeyboardService extends InputMethodService {
             InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
             InputConnectionTextOperator.commitText(inputConnection, ". ");
         } else {
-            recordNextEditorAcceptance(InputConnectionTextOperator.commitText(inputConnection, " "));
+            String verified = nextTypedWord.active(nextSession)
+                    ? nextTypedWord.verifiedWord(nextSession, NextCorrectionEditor.capture(nextSession, inputConnection), false)
+                    : null;
+            boolean accepted = InputConnectionTextOperator.commitText(inputConnection, " ");
+            recordNextEditorAcceptance(accepted);
+            if (verified != null && accepted && verified.equals(nextTypedWord.verifiedWord(nextSession,
+                    NextCorrectionEditor.capture(nextSession, inputConnection), true))) {
+                nextTypedWordPermit.record(this, nextSession, NextLearningContract.Kind.COMMITTED, verified, "");
+            }
         }
+        resetNextTypedWord();
         qwertyInputAssistant.reset();
     }
 
@@ -1324,7 +1348,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     void commitExplicitNewline(InputConnection inputConnection) {
         commitCurrent(inputConnection);
-        ImeConnectionDispatcher.commitExplicitNewline(inputConnection);
+        recordNextEditorAcceptance(ImeConnectionDispatcher.commitExplicitNewline(inputConnection));
         qwertyInputAssistant.reset();
 
     }
@@ -1453,17 +1477,19 @@ public final class S3KeyboardService extends InputMethodService {
             remoteInputController.moveCursor(inputConnection, right);
             return;
         }
-        ImeConnectionDispatcher.moveCursor(
+        recordNextEditorAcceptance(ImeConnectionDispatcher.moveCursor(
                 inputConnection,
                 right,
-                (keyCode, metaState) -> sendSoftKey(inputConnection, keyCode, metaState));
+                (keyCode, metaState) -> sendSoftKey(inputConnection, keyCode, metaState)));
     }
 
     private void updateComposing(InputConnection inputConnection) {
         if (!automata.getComposingText().isEmpty()) {
             pendingOwnComposingSelectionUpdates = Math.min(pendingOwnComposingSelectionUpdates + 2, 4);
         }
-        InputConnectionTextOperator.updateComposing(inputConnection, automata, commitOnlyEditor);
+        boolean accepted = InputConnectionTextOperator.updateComposing(inputConnection, automata, commitOnlyEditor);
+        recordNextEditorAcceptance(accepted);
+        if (nextTypedWord.active(nextSession)) nextTypedWord.composing(automata.getComposingText(), accepted);
     }
 
     private boolean isComposingSelectionMismatch(
@@ -2031,17 +2057,67 @@ public final class S3KeyboardService extends InputMethodService {
                 extracted.startOffset + extracted.selectionEnd);
     }
 
-    private void recordNextEditorAcceptance(boolean accepted) {
-        if (!nextInputTrace.enabled() || inputView == null) return;
-        NextGestureEvidence.Ticket ticket = inputView.currentInputEvidence();
-        if (ticket != null) {
-            nextInputTrace.record(ticket.sequence, ticket.pointerId, accepted
-                    ? NextInputTrace.Stage.EDITOR_ACCEPTED : NextInputTrace.Stage.EDITOR_REJECTED,
-                    HangulKeyboardView.inputTraceUptimeNanos());
+    private void resetNextTypedWord() {
+        nextTypedWord.reset();
+        nextTypedWordPermit = NextPersonalizationRuntime.Evidence.EMPTY;
+        nextTypedWordAttempted = false;
+    }
+
+    private void prepareNextTypedWord(String value, InputConnection connection) {
+        if (nextSession == null || !nextSession.policy.learning || !NextPersonalizationRuntime.optedIn(this)
+                || !editorPolicy.allowComposingText
+                || settings.remoteModeEnabled || editorPolicy.rawKeyInput) {
+            if (nextTypedWordAttempted) resetNextTypedWord();
+            return;
+        }
+        if (KeyboardCommands.CMD_SPACE.equals(value)) return;
+        if (KeyboardCommands.CMD_SHIFT_ONCE.equals(value) || KeyboardCommands.CMD_SHIFT_LOCK.equals(value)) return;
+        boolean typed = value.length() == 1 && Character.isLetter(value.charAt(0))
+                || KeyboardCommands.CMD_DINGUL_CENTER_VOWEL.equals(value)
+                || KeyboardCommands.CMD_DINGUL_WIDE_VOWEL.equals(value);
+        if (!typed) { resetNextTypedWord(); return; }
+        if (nextTypedWordAttempted) return;
+        nextTypedWordAttempted = true;
+        if (!automata.isEmpty() || commitOnlyEditor.hasDisplayedComposing()) return;
+        nextTypedWordPermit = NextPersonalizationRuntime.evidence(this, nextSession);
+        if (nextTypedWordPermit.permitted()) {
+            nextTypedWord.begin(nextSession, NextCorrectionEditor.capture(nextSession, connection));
         }
     }
 
+    private NextGestureEvidence.Ticket observedEditorTicket;
+    private boolean observedEditorRejected;
+    private long observedEditorTime;
+
+    private void recordNextEditorAcceptance(boolean accepted) {
+        if (!nextInputTrace.enabled() || inputView == null) return;
+        NextGestureEvidence.Ticket ticket = inputView.currentInputEvidence();
+        if (ticket == null) return;
+        if (observedEditorTicket != ticket) {
+            finishNextEditorEvidence();
+            observedEditorTicket = ticket;
+        }
+        observedEditorRejected |= !accepted;
+        observedEditorTime = HangulKeyboardView.inputTraceUptimeNanos();
+    }
+
+    private void finishNextEditorEvidence() {
+        NextGestureEvidence.Ticket ticket = observedEditorTicket;
+        if (ticket != null && nextInputTrace.enabled()) {
+            nextInputTrace.record(ticket.sequence, ticket.pointerId, observedEditorRejected
+                    ? NextInputTrace.Stage.EDITOR_REJECTED : NextInputTrace.Stage.EDITOR_ACCEPTED,
+                    observedEditorTime);
+        }
+        observedEditorTicket = null;
+        observedEditorRejected = false;
+    }
+
     private void closeNextSession() {
+        resetNextTypedWord();
+        finishNextEditorEvidence();
+        if (nextInputTrace.enabled()) android.util.Log.d("S3NextInputTrace", NextTraceStats.summarize(
+                nextInputTrace.snapshot(), nextInputTrace.evictedEvents(),
+                inputView == null ? 0 : inputView.droppedInputDrawCorrelations()).toString());
         nextInputTrace.stop();
         if (nextSession != null) nextSession.close();
         nextSession = null;
@@ -2224,6 +2300,7 @@ public final class S3KeyboardService extends InputMethodService {
         public InputConnection connection() { return getCurrentInputConnection(); }
         public boolean prepare(InputConnection expected) {
             if (nextSession == null || !nextSession.policy.panels || expected != getCurrentInputConnection()) return false;
+            resetNextTypedWord();
             commitCurrent(expected);
             nextSession.invalidate();
             nextUndo = null;
@@ -2304,6 +2381,7 @@ public final class S3KeyboardService extends InputMethodService {
         if (ticket == null) return;
         mountNextPanel(NextClipboardRuntime.create(this, nextPanels, ticket, () -> nextSession,
                 nextAuthority, () -> TextToolsPolicy.allows(editorPolicy, settings.remoteModeEnabled),
+                this::getCurrentInputEditorInfo,
                 () -> openNextPanel(NextPanelSession.Command.OPEN_EDIT), this::closeNextPanel));
     }
 

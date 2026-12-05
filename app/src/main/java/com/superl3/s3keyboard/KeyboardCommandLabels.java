@@ -28,6 +28,16 @@ final class KeyboardCommandLabels {
                 return R.string.command_space;
             case KeyboardCommands.CMD_ENTER:
                 return R.string.command_enter;
+            case KeyboardCommands.CMD_NEXT_WORD:
+                return R.string.next_runtime_word;
+            case KeyboardCommands.CMD_NEXT_SENTENCE:
+                return R.string.next_runtime_sentence;
+            case KeyboardCommands.CMD_NEXT_RESTORE:
+                return R.string.text_action_restore;
+            case "__next_edit_open_edit__":
+                return R.string.next_runtime_edit;
+            case "__next_edit_open_emoji__":
+                return R.string.next_runtime_emoji;
             case KeyboardCommands.CMD_CORRECT_TEXT:
                 return R.string.command_correct_text;
             case KeyboardCommands.CMD_NEWLINE:

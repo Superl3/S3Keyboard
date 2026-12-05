@@ -54,6 +54,8 @@ final class NextPersonalizationRuntime {
             this.permit = permit;
             this.snapshot = snapshot;
         }
+        boolean permitted() { return permit != null; }
+
         boolean isCurrent(Context context, NextEditorSession session) {
             return session != null && session.isOpen() && (permit == null
                     || (session.policy.learning && optedIn(context) && permit.allows(provider.epoch())));

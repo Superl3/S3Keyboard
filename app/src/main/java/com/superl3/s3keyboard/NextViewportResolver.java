@@ -134,6 +134,13 @@ final class NextViewportResolver {
                        KeyboardSurface surface, KeyboardLayoutProfiles profiles,
                        KeyboardErgonomicsOptions ergonomics, NextScreenLayoutProfiles store,
                        Insets insets) {
+        return layout(viewport, settings, surface, profiles, ergonomics, store, insets, null, null);
+    }
+
+    static Plan layout(NextViewport.Viewport viewport, KeyboardSettings settings,
+                       KeyboardSurface surface, KeyboardLayoutProfiles profiles,
+                       KeyboardErgonomicsOptions ergonomics, NextScreenLayoutProfiles store,
+                       Insets insets, NextCustomKeyStore.Document custom, NextEditorSession session) {
         if (viewport == null || settings == null || profiles == null || surface == null || insets == null)
             throw new IllegalArgumentException("Missing geometry input");
         // Watch/Radial has a separate non-row renderer. M must never route it here.
@@ -142,6 +149,7 @@ final class NextViewportResolver {
         if (spec == null) {
             List<KeyboardRow> rows = KeyboardLayoutFactory.build(settings, surface, profiles);
             NextKeyMapping.Catalog catalog = new NextKeyMapping.Catalog(scope, rows);
+            rows = NextRuntimeKeys.rows(rows, catalog, custom, session);
             return new Plan(viewport, settings, catalog, rows,
                     KeyboardLayoutCalculator.layout(rows, settings, ergonomics,
                             viewport.keyboardWidthPx, viewport.keyboardHeightPx, viewport.density),
@@ -150,6 +158,8 @@ final class NextViewportResolver {
         KeyboardSettings effective = spec.apply(settings);
         List<KeyboardRow> rows = KeyboardLayoutFactory.build(effective, surface, profiles);
         NextKeyMapping.Catalog catalog = new NextKeyMapping.Catalog(scope, rows);
+        rows = NextRuntimeKeys.rows(rows, catalog, custom, session);
+        boolean customOrder = NextRuntimeKeys.ownsBottomOrder(catalog, custom, session);
         float d = viewport.density;
         float safeW = viewport.keyboardWidthPx - (float) insets.left - insets.right;
         float safeH = viewport.keyboardHeightPx - (float) insets.top - insets.bottom;
@@ -224,7 +234,7 @@ final class NextViewportResolver {
             boolean num = number && i == 0;
             float rowHeight = bottom || num ? controlHeight : charHeight;
             if (bottom) rowY += bottomGap;
-            List<GestureKey> keys = bottom ? orderedBottom(row.keys, spec.bottomOrder, catalog) : row.keys;
+            List<GestureKey> keys = bottom && !customOrder ? orderedBottom(row.keys, spec.bottomOrder, catalog) : row.keys;
             if (qwerty || bottom || num) {
                 if (mode == NextScreenLayoutProfiles.Mode.SPLIT) {
                     int cut = bottom ? bottomCut(keys, spec.functionPercent) : (keys.size() + 1) / 2;

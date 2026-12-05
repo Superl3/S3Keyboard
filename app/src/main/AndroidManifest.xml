@@ -36,6 +36,9 @@
             android:exported="false"
             android:label="@string/accent_placement_activity_label" />
 
+        <activity android:name=".NextDictionaryBackupActivity" android:exported="false"
+            android:label="@string/next_backup_dictionary_title" />
+
         <activity android:name=".NextPersonalizationActivity" android:exported="false"
             android:label="@string/next_runtime_personalization" />
 

@@ -19,6 +19,7 @@ final class BackupRestoreCodec {
     static final String SECTION_THEMES = "themes";
     static final String SECTION_TEXT_TOOLS = "textTools";
     static final String SECTION_LOCAL_PREFERENCES = "localPreferences";
+    static final String SECTION_NEXT_LAYOUT = "newswipeLayout";
 
     private BackupRestoreCodec() {
     }
@@ -98,6 +99,7 @@ final class BackupRestoreCodec {
         validateObjectSection(sections, SECTION_THEMES);
         validateObjectSection(sections, SECTION_TEXT_TOOLS);
         validateObjectSection(sections, SECTION_LOCAL_PREFERENCES);
+        validateObjectSection(sections, SECTION_NEXT_LAYOUT);
     }
 
     private static void validateObjectSection(JSONObject sections, String name) {
@@ -139,7 +141,7 @@ final class BackupRestoreCodec {
                     SECTION_APP_PROFILES,
                     SECTION_THEMES,
                     SECTION_TEXT_TOOLS,
-                    SECTION_LOCAL_PREFERENCES}) {
+                    SECTION_LOCAL_PREFERENCES, SECTION_NEXT_LAYOUT}) {
                 if (sections.optJSONObject(name) != null) names.add(name);
             }
             return Collections.unmodifiableList(names);

@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 final class NextClipboardPanelController {
     interface Host {
         boolean insert(String storedText);
+        default boolean imageAvailable() { return false; }
+        default boolean insertImage() { return false; }
         void editSaved(String id);
         void editReserved(GestureAction action);
         void back();
@@ -60,6 +62,13 @@ final class NextClipboardPanelController {
             clear[0].setText(confirmClear ? R.string.next_edit_confirm_clear : R.string.next_edit_clear_history);
         });
         NextPanelUi.compactButton(header, R.string.next_edit_close, () -> { if (active()) host.dismiss(); });
+        LinearLayout imageRow = NextPanelUi.row(root);
+        if (host.imageAvailable()) NextPanelUi.button(imageRow, R.string.next_edit_paste_image, () -> {
+            if (!active()) return;
+            if (host.insertImage()) { if (active()) host.dismiss(); }
+            else if (active()) status.setText(R.string.next_edit_image_unavailable);
+        });
+        else imageRow.setVisibility(View.GONE);
         search = new NextPanelSearchInput(root, context.getString(R.string.next_edit_clipboard_search), value -> {
             if (active()) {
                 query = value;
@@ -71,6 +80,7 @@ final class NextClipboardPanelController {
         search.setVisibilityListener(expanded -> {
             int visibility = expanded ? View.GONE : View.VISIBLE;
             header.setVisibility(visibility);
+            imageRow.setVisibility(!expanded && host.imageAvailable() ? View.VISIBLE : View.GONE);
             ((View) list.getParent()).setVisibility(visibility);
             status.setVisibility(visibility);
             if (!expanded) render();

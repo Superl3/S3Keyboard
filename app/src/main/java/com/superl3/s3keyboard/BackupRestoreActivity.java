@@ -117,8 +117,9 @@ public final class BackupRestoreActivity extends Activity {
                 getString(R.string.backup_section_profiles_format, preview.appProfileCount),
                 getString(R.string.backup_section_themes_format, preview.themeCount),
                 getString(R.string.backup_section_text_tools_format, preview.textToolCount),
-                getString(R.string.backup_section_local_preferences_format, preview.localPreferenceCount)};
-        boolean[] checked = new boolean[]{true, true, true, true, true};
+                getString(R.string.backup_section_local_preferences_format, preview.localPreferenceCount),
+                getString(preview.hasNextLayout ? R.string.next_backup_layout : R.string.next_backup_layout_absent)};
+        boolean[] checked = new boolean[]{true, true, true, true, true, preview.hasNextLayout};
         String title = getString(R.string.backup_restore_select_title);
         String generated = preview.parsed.generatedAt.isEmpty()
                 ? "" : getString(R.string.backup_restore_generated_format, preview.parsed.generatedAt);
@@ -149,8 +150,9 @@ public final class BackupRestoreActivity extends Activity {
                 getString(R.string.backup_section_profiles),
                 getString(R.string.backup_section_themes),
                 getString(R.string.backup_section_text_tools),
-                getString(R.string.backup_section_local_preferences)};
-        boolean[] checked = new boolean[]{false, false, false, false, false};
+                getString(R.string.backup_section_local_preferences),
+                getString(R.string.next_backup_layout)};
+        boolean[] checked = new boolean[]{false, false, false, false, false, false};
         LinearLayout selectionView = createSelectionView(
                 getString(R.string.backup_reset_message), labels, checked);
         new AlertDialog.Builder(this)
@@ -186,7 +188,7 @@ public final class BackupRestoreActivity extends Activity {
         return new BackupRestoreManager.Selection(
                 checked.length > 0 && checked[0], checked.length > 1 && checked[1],
                 checked.length > 2 && checked[2], checked.length > 3 && checked[3],
-                checked.length > 4 && checked[4]);
+                checked.length > 4 && checked[4], checked.length > 5 && checked[5]);
     }
     private String readUtf8(Uri uri) throws IOException {
         InputStream stream = getContentResolver().openInputStream(uri);

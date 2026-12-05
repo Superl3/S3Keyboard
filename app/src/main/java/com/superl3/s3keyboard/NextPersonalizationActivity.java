@@ -28,6 +28,11 @@ public final class NextPersonalizationActivity extends Activity {
         waitForLoad();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (provider != null && !busy) render();
+    }
+
     private void waitForLoad() {
         if (provider.ready() || initialChecks++ >= 10 || isFinishing()) return;
         handler.postDelayed(() -> {
@@ -47,6 +52,10 @@ public final class NextPersonalizationActivity extends Activity {
         setTitle(R.string.next_runtime_personalization);
         SettingsRowBuilder.labelRow(this, root, R.string.next_runtime_personalization, 0);
         SettingsRowBuilder.labelRow(this, root, R.string.next_runtime_personalization_detail, 4);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            SettingsRowBuilder.buttonRow(this, root, R.string.next_backup_dictionary_title, 6, v ->
+                    startActivity(new android.content.Intent(this, NextDictionaryBackupActivity.class))).setEnabled(!busy);
+        }
         boolean enabled = NextPersonalizationRuntime.optedIn(this);
         SettingsRowBuilder.buttonRow(this, root, enabled ? R.string.next_runtime_learning_off : R.string.next_runtime_learning_on,
                 6, v -> {

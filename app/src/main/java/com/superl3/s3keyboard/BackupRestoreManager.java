@@ -51,6 +51,7 @@ final class BackupRestoreManager {
             sections.put(BackupRestoreCodec.SECTION_TEXT_TOOLS, exportTextTools(prefs));
             sections.put(BackupRestoreCodec.SECTION_LOCAL_PREFERENCES, exportPreferenceSection(
                     prefs, LOCAL_PREFERENCE_KEYS::contains));
+            sections.put(BackupRestoreCodec.SECTION_NEXT_LAYOUT, NextPortableConfig.read(context).encode());
         } catch (JSONException exception) {
             throw new IllegalStateException("Failed to build backup sections.", exception);
         }
@@ -104,6 +105,8 @@ final class BackupRestoreManager {
                 applyPreferenceSection(mainEditor, preview.validated.localPreferences);
             }
             if (!mainEditor.commit()) throw new IllegalStateException("Failed to store restored settings.");
+            if (selection.nextLayout && preview.validated.nextLayout != null)
+                preview.validated.nextLayout.apply(context);
         } catch (RuntimeException exception) {
             restoreAll(main, beforeMain);
             restoreAll(themes, beforeThemes);
@@ -153,7 +156,8 @@ final class BackupRestoreManager {
                     .remove(KeyboardPreferences.RESERVED_UP_TEXT)
                     .remove(TextToolsStore.KEY_DATA_V1);
         }
-        editor.commit();
+        if (selection.nextLayout) NextPortableConfig.empty().apply(context);
+        if (!editor.commit()) throw new IllegalStateException("Reset commit failed");
     }
 
     private static JSONObject exportPreferenceSection(
@@ -243,8 +247,10 @@ final class BackupRestoreManager {
                 LOCAL_PREFERENCE_KEYS::contains);
         JSONObject themes = validateThemes(parsed.section(BackupRestoreCodec.SECTION_THEMES));
         JSONObject textTools = validateTextTools(parsed.section(BackupRestoreCodec.SECTION_TEXT_TOOLS));
+        NextPortableConfig nextLayout = parsed.sections.has(BackupRestoreCodec.SECTION_NEXT_LAYOUT)
+                ? NextPortableConfig.decode(parsed.section(BackupRestoreCodec.SECTION_NEXT_LAYOUT)) : null;
         return new ValidatedSections(settings, appProfiles, themes, textTools, localPreferences,
-                countThemes(themes), countTextTools(textTools));
+                countThemes(themes), countTextTools(textTools), nextLayout);
     }
     private static void validateAppProfiles(JSONObject appProfiles) {
         if (appProfiles == null || !appProfiles.has(KeyboardPreferences.APP_PROFILE_OVERRIDES_JSON)) return;
@@ -481,8 +487,15 @@ final class BackupRestoreManager {
         final boolean themes;
         final boolean textTools;
         final boolean localPreferences;
+        final boolean nextLayout;
 
         Selection(boolean settings, boolean appProfiles, boolean themes, boolean textTools, boolean localPreferences) {
+            this(settings, appProfiles, themes, textTools, localPreferences, false);
+        }
+
+        Selection(boolean settings, boolean appProfiles, boolean themes, boolean textTools,
+                  boolean localPreferences, boolean nextLayout) {
+            this.nextLayout = nextLayout;
             this.settings = settings;
             this.appProfiles = appProfiles;
             this.themes = themes;
@@ -491,7 +504,7 @@ final class BackupRestoreManager {
         }
 
         static Selection all() {
-            return new Selection(true, true, true, true, true);
+            return new Selection(true, true, true, true, true, true);
         }
     }
     static final class Preview {
@@ -502,6 +515,7 @@ final class BackupRestoreManager {
         final int themeCount;
         final int textToolCount;
         final int localPreferenceCount;
+        final boolean hasNextLayout;
 
         Preview(
                 BackupRestoreCodec.ParsedBackup parsed,
@@ -518,6 +532,7 @@ final class BackupRestoreManager {
             this.themeCount = themeCount;
             this.textToolCount = textToolCount;
             this.localPreferenceCount = localPreferenceCount;
+            this.hasNextLayout = validated.nextLayout != null;
         }
     }
 
@@ -527,6 +542,7 @@ final class BackupRestoreManager {
         final JSONObject themes;
         final JSONObject textTools;
         final JSONObject localPreferences;
+        final NextPortableConfig nextLayout;
         final int themeCount;
         final int textToolCount;
 
@@ -537,7 +553,9 @@ final class BackupRestoreManager {
                 JSONObject textTools,
                 JSONObject localPreferences,
                 int themeCount,
-                int textToolCount) {
+                int textToolCount,
+                NextPortableConfig nextLayout) {
+            this.nextLayout = nextLayout;
             this.settings = settings;
             this.appProfiles = appProfiles;
             this.themes = themes;

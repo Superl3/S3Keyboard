@@ -15,9 +15,9 @@ import org.json.JSONObject;
 /** Bounded, versioned, theme-independent storage. Reads never modify unknown/corrupt data. */
 final class NextCustomKeyStore {
     static final int MAX_JSON = 65536, MAX_KEYS = 512;
-    private static final String PREFS = "newswipe_custom_keys", KEY = "document";
+    static final String PREFS = "newswipe_custom_keys", KEY = "document";
     private static final String SCOPE = "[a-z0-9_-]{1,48}/[a-z0-9_-]{1,48}/[a-z0-9_-]{1,48}";
-    private static final Object SAVE_LOCK = new Object();
+    static final Object SAVE_LOCK = new Object();
     private final SharedPreferences prefs;
 
     NextCustomKeyStore(Context context) {

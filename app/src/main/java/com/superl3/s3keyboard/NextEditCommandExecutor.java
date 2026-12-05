@@ -70,6 +70,16 @@ final class NextEditCommandExecutor {
                 current.getAsBoolean() && connection.commitText(storedText, 1));
     }
 
+    static boolean dispatchClipboardImage(NextPanelSession panels, NextPanelSession.Ticket ticket,
+            Authority authority, android.content.Context context,
+            java.util.function.Supplier<android.view.inputmethod.EditorInfo> info) {
+        if (panels == null || ticket == null || ticket.panel != NextPanelSession.Panel.EDIT
+                || authority == null || context == null || info == null) return false;
+        NextEditorSession session = authority.session();
+        return withConnection(panels, ticket, authority, session, (connection, current) ->
+                NextImageClipboard.insert(context, info.get(), connection, current));
+    }
+
     private interface Operation {
         boolean run(InputConnection connection, BooleanSupplier current);
     }

@@ -110,22 +110,21 @@ final class InputConnectionTextOperator {
         return surroundingText != null && surroundingText.length() == 0;
     }
 
-    static void updateComposing(
+    static boolean updateComposing(
             InputConnection inputConnection,
             HangulAutomata automata,
             HangulCommitOnlyEditor commitOnlyEditor) {
         if (inputConnection == null || automata == null) {
-            return;
+            return false;
         }
         if (commitOnlyEditor != null) {
             commitOnlyEditor.reset();
         }
         String composing = automata.getComposingText();
         if (composing.isEmpty()) {
-            finishComposing(inputConnection);
-        } else {
-            inputConnection.setComposingText(composing, 1);
+            return inputConnection.finishComposingText();
         }
+        return inputConnection.setComposingText(composing, 1);
     }
 
     static void commitCurrent(
@@ -161,10 +160,12 @@ final class InputConnectionTextOperator {
         return false;
     }
 
-    static void commitTextReplacingComposing(InputConnection inputConnection, String text) {
+    static boolean commitTextReplacingComposing(InputConnection inputConnection, String text) {
         if (inputConnection != null && text != null && !text.isEmpty()) {
-            inputConnection.commitText(text, 1);
+            boolean accepted = inputConnection.commitText(text, 1);
             finishComposing(inputConnection);
+            return accepted;
         }
+        return false;
     }
 }

@@ -12,13 +12,19 @@ final class NextClipboardRuntime {
 
     static View create(Context context, NextPanelSession panels, NextPanelSession.Ticket ticket,
                        Supplier<NextEditorSession> session, NextEditCommandExecutor.Authority authority,
-                       BooleanSupplier allowed, Runnable back, Runnable dismiss) {
+                       BooleanSupplier allowed, Supplier<android.view.inputmethod.EditorInfo> editorInfo,
+                       Runnable back, Runnable dismiss) {
         BooleanSupplier active = () -> allowed.getAsBoolean() && panels.isActive(ticket, session.get());
         NextClipboardPanelController controller = new NextClipboardPanelController(panels, ticket, session,
                 new NextClipboardPanelController.Host() {
                     public boolean insert(String text) {
                         return active.getAsBoolean()
                                 && NextEditCommandExecutor.dispatchClipboardText(panels, ticket, authority, text);
+                    }
+                    public boolean imageAvailable() { return active.getAsBoolean() && NextImageClipboard.available(editorInfo.get()); }
+                    public boolean insertImage() {
+                        return active.getAsBoolean() && NextEditCommandExecutor.dispatchClipboardImage(
+                                panels, ticket, authority, context, editorInfo);
                     }
                     public void editSaved(String id) {
                         if (!active.getAsBoolean()) return;
