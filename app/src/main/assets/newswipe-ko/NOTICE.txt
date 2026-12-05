@@ -1,0 +1,35 @@
+Korean frequency dictionary transformed from TechTree-Alt/NewSwipe
+commit 0ce7030ea4baa639dc837f86e16611e10838bf43.
+https://github.com/TechTree-Alt/NewSwipe
+Copyright 2026 Alternative (Apache-2.0 source and authored supplemental lists).
+Original data attribution:
+Leipzig Corpora Collection, Korean news 2022, web 2020, web 2015 (1M sentences each).
+D. Goldhahn, T. Eckart & U. Quasthoff: Building Large Monolingual Dictionaries at
+the Leipzig Corpora Collection: From 100 to 200 Languages. LREC 2012.
+https://wortschatz.uni-leipzig.de/ ; CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Naver sentiment movie corpus (NSMC), Lucy Park, ratings_train.txt:
+https://github.com/e9t/nsmc ; CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+NewSwipe filtered, mixed, quantized and supplemented frequencies with authored
+colloquial words and forms. S3Keyboard decodes the published frequency table,
+filters to 1-24 modern Hangul syllables, retains highest frequency entries,
+and repacks in S3K1 gzip format. Derived dictionary distributed under CC BY 4.0;
+Apache-2.0 license for upstream authored components remains applicable.
+Optional standard pack conversion also includes Kiwi/open-korean-text-derived
+inflected forms; see docs/newswipe-next/A-LICENSES.md for exact attribution.
+No upstream keyboard layout, fonts, user text, or corpus sentences included.
+
+Known-word protection: upstream dict_ko_known.bin is an NSK2 hash/fingerprint
+filter of attested Korean words derived from Leipzig corpus frequencies (no word
+strings stored in the filter), repackaged without changing its bytes after any
+transport decompression. KoreanKnownWords.java adapts upstream KnownWords.java
+(package/class renamed, filter bound tightened to 1 MiB), Apache-2.0, Copyright 2026 Alternative.
+Context model: selected 30,000 word pairs from NewSwipe ko-standard.zip
+(CC BY 4.0), pinned commit above, reindexed against the S3 base vocabulary and
+quantized to bounded association scores. Optional S3 standard pack: 80,000 words,
+60,000 pairs and original standard known-word filter, not bundled into APK.
+Upstream standard inflections were selected/generated using Kiwi / kiwipiepy
+0.24.0, Copyright 2017-2026 Minchul Lee and Kiwi contributors, and
+open-korean-text, Copyright 2014 Twitter, Inc., both Apache-2.0.
+https://github.com/bab2min/Kiwi ; https://github.com/open-korean-text/open-korean-text
+See UPSTREAM-KO-PACK-LICENSE.txt (original attribution) and APACHE-2.0.txt.
+No CC BY-NC keyboard layout assets, fonts, corpus sentences or user data reused.
