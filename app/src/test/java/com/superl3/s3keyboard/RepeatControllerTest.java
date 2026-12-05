@@ -78,11 +78,32 @@ public final class RepeatControllerTest {
         assertFalse(scheduler.hasScheduled());
     }
 
+    @Test
+    public void restartingSameOwnerDuringCallbackDoesNotDoubleSchedule() {
+        FakeScheduler scheduler = new FakeScheduler();
+        Object owner = new Object();
+        RepeatController[] holder = new RepeatController[1];
+        List<String> emitted = new ArrayList<>();
+        holder[0] = new RepeatController(scheduler, value -> {
+            emitted.add(value);
+            assertTrue(holder[0].takeEmissionOwner() == owner);
+            assertTrue(holder[0].takeEmissionOwner() == null);
+            if ("a".equals(value)) holder[0].start(owner, "b", 100, 50, false);
+        });
+        holder[0].start(owner, "a", 100, 50, true);
+        assertEquals(1, scheduler.posts);
+        scheduler.runScheduled();
+        assertEquals(2, scheduler.posts);
+        assertEquals(java.util.Arrays.asList("a", "b"), emitted);
+    }
+
     private static final class FakeScheduler implements RepeatController.Scheduler {
+        int posts;
         private Runnable scheduled;
 
         @Override
         public void postDelayed(Runnable runnable, int delayMs) {
+            posts++;
             scheduled = runnable;
         }
 

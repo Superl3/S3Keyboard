@@ -7,6 +7,19 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public final class PreviewBubbleAnimationTest {
+    @org.junit.Test
+    public void steadyPreviewStopsAnimatingButReleaseRestartsFade() {
+        PreviewBubbleAnimation bubble = new PreviewBubbleAnimation("x", 10f, 20f,
+                0, 0, 0, 1, 100L, false);
+        org.junit.Assert.assertTrue(bubble.isAnimating(100L, 1f));
+        org.junit.Assert.assertFalse(bubble.isAnimating(165L, 1f));
+        bubble.update("y", 0, 0, 0, 1, 200L, false);
+        org.junit.Assert.assertTrue(bubble.isAnimating(200L, 1f));
+        bubble.markReleased(300L);
+        org.junit.Assert.assertTrue(bubble.isAnimating(301L, 1f));
+        org.junit.Assert.assertFalse(bubble.isAnimating(393L, 1f));
+    }
+
     private static final long START_MS = 1000L;
     private static final long RELEASE_MS = 1100L;
     private static final float EPSILON = 0.001f;

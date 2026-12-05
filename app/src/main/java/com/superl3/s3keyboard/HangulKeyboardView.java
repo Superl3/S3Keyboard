@@ -130,8 +130,21 @@ public final class HangulKeyboardView extends View
             new KeyboardVirtualKeyAccessibilityProvider(this, this);
     private final KeyboardFeedback feedback = new KeyboardFeedback(this);
     private final RepeatController repeatController = new RepeatController(this, this::emitValue);
+    private final NextGestureEvidence gestureEvidence =
+            new NextGestureEvidence(HangulKeyboardView::inputTraceUptimeNanos);
+
+    // MotionEvent eventTime is in uptime milliseconds. Use the same clock domain for
+    // every stage, including the service adapter; nanosecond units, millisecond resolution.
+    static long inputTraceUptimeNanos() { return SystemClock.uptimeMillis() * 1_000_000L; }
+
+    void setNextInputTrace(NextInputTrace trace) { gestureEvidence.attach(trace); }
+
+    NextGestureEvidence.Ticket currentInputEvidence() { return gestureEvidence.currentDispatch(); }
+
+    long droppedInputDrawCorrelations() { return gestureEvidence.droppedDraws(); }
     private final boolean previewOnly;
     private boolean previewPopupUpdateScheduled;
+    private boolean animationFrameScheduled;
     private final Runnable previewPopupUpdateRunnable = () -> {
         previewPopupUpdateScheduled = false;
         updatePreviewPopup();
@@ -244,7 +257,7 @@ public final class HangulKeyboardView extends View
     }
 
     void cancelActiveGestureSession() {
-        if (!activeTouches.isEmpty()) {
+        if (!activeTouches.isEmpty() || !pendingTouchOutputs.isEmpty()) {
             clearTouchState();
         }
     }
@@ -450,12 +463,15 @@ public final class HangulKeyboardView extends View
     }
 
     void setEnglishShiftState(boolean active, boolean locked) {
+        if (englishShiftActive == active && englishCapsLocked == locked) return;
         englishShiftActive = active;
         englishCapsLocked = locked;
+        if (!activeTouches.isEmpty()) updatePreviewPopup();
         invalidate();
     }
 
     void setRemoteMetaState(int pendingMetaState, int lockedMetaState) {
+        if (remotePendingMetaState == pendingMetaState && remoteLockedMetaState == lockedMetaState) return;
         remotePendingMetaState = pendingMetaState;
         remoteLockedMetaState = lockedMetaState;
         invalidate();
@@ -544,6 +560,7 @@ public final class HangulKeyboardView extends View
         drawOneFingerSelectionFeedback(canvas);
         drawModeTransition(canvas);
         drawDebugKeyBoundsOverlay(canvas);
+        if (gestureEvidence.enabled()) gestureEvidence.drawCompleted();
         scheduleNextAnimationFrameIfNeeded();
     }
 
@@ -860,24 +877,42 @@ public final class HangulKeyboardView extends View
 
     private void scheduleNextAnimationFrameIfNeeded() {
         boolean motionEnabled = motionEffectsEnabled();
-        boolean pendingOneFingerFeedback = hasPendingOneFingerFeedback();
-        if (!motionEnabled && !pendingOneFingerFeedback) {
-            return;
-        }
-        boolean needsFrame = pendingOneFingerFeedback
-                || (motionEnabled && (!activeTouches.isEmpty()
-                || modeTransitionStartMs >= 0
-                || !releasedPreviewBubbles.isEmpty()));
-        if (!needsFrame) {
-            return;
-        }
-        postAnimationInvalidation();
-        if (motionEnabled) {
+        boolean wasAnimating = animationFrameScheduled;
+        animationFrameScheduled = false;
+        long nowMs = SystemClock.uptimeMillis();
+        // Render the final preview frame too (alpha/scale may have just settled).
+        if (motionEnabled && (wasAnimating || hasMovingVisuals(nowMs))) {
             updatePreviewPopup();
+        }
+        if (hasPendingOneFingerFeedback() || (motionEnabled && hasMovingVisuals(nowMs))) {
+            animationFrameScheduled = true;
+            postAnimationInvalidation();
         }
     }
 
+    private boolean hasMovingVisuals(long nowMs) {
+        if (modeTransitionStartMs >= 0 || !releasedPreviewBubbles.isEmpty()) return true;
+        float scale = motionDurationScale();
+        for (int i = 0; i < activeTouches.size(); i++) {
+            TouchState state = activeTouches.get(i);
+            if (animationActive(nowMs, state.downTimeMs,
+                    KEY_PRESS_ANIMATION_MS * (state.hitSlopResolved ? 1.8f : 1f) * scale)
+                    || animationActive(nowMs, state.lockAnimationStartMs, SLIDE_LOCK_ANIMATION_MS * scale)
+                    || animationActive(nowMs, state.longPressAnimationStartMs, LONG_PRESS_PULSE_MS * scale)
+                    || (state.previewBubble != null && settings.showBeginnerTooltipPreview
+                    && state.previewBubble.isAnimating(nowMs, scale))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean animationActive(long nowMs, long startMs, float durationMs) {
+        return startMs >= 0 && nowMs - startMs < durationMs;
+    }
+
     private void postAnimationInvalidation() {
+        if (gestureEvidence.enabled()) gestureEvidence.redrawRequested();
         if (modeTransitionStartMs >= 0 || debugKeyBoundsOverlayEnabled) {
             postInvalidateOnAnimation();
             return;
@@ -987,6 +1022,9 @@ public final class HangulKeyboardView extends View
                 leftThresholdPx,
                 rightThresholdPx,
                 axisDominanceRatio);
+        if (gestureEvidence.enabled()) {
+            state.evidence = gestureEvidence.begin(pointerId, event.getEventTime() * 1_000_000L);
+        }
         rememberDebugTouch(state, GestureAction.TAP, keySlot);
         updatePreviewBubbleForTouch(state, false, nowMs);
         activeTouches.add(state);
@@ -1009,18 +1047,36 @@ public final class HangulKeyboardView extends View
             return oneFingerPointerOwnership.isDrainingSuppressedPointers();
         }
 
-        boolean hasDirtyBounds = collectActiveTouchBounds(moveDirtyScratch);
+        // Ordinary gestures retain their DOWN slot. Compare actual state, not a hash or
+        // motion distance; still process every event for lock/repeat/gesture semantics.
+        // One-finger progress and debug feedback have additional time-dependent visuals.
+        boolean conservative = debugKeyBoundsOverlayEnabled;
+        for (int i = 0; i < activeTouches.size() && !conservative; i++) {
+            conservative = activeTouches.get(i).oneFinger.active();
+        }
+        moveDirtyScratch.setEmpty();
+        boolean hasDirtyBounds = conservative && collectActiveTouchBounds(moveDirtyScratch);
         boolean handled = false;
+        boolean changed = false;
         for (int i = 0; i < event.getPointerCount(); i++) {
             TouchState state = findTouchState(event.getPointerId(i));
             if (state != null) {
+                GestureAction oldAction = state.activeAction;
+                boolean oldLock = state.gestureState.isLocked();
                 updateTouchMove(state, event.getX(i), event.getY(i), event.getEventTime());
                 handled = true;
+                if (conservative || oldAction != state.activeAction
+                        || oldLock != state.gestureState.isLocked()) {
+                    changed = true;
+                    hasDirtyBounds = unionTouchStateBounds(moveDirtyScratch, state, hasDirtyBounds);
+                }
             }
         }
-        if (handled) {
+        if (handled && changed) {
             schedulePreviewPopupUpdate();
-            hasDirtyBounds = collectActiveTouchBounds(moveDirtyScratch, hasDirtyBounds);
+            if (conservative) {
+                hasDirtyBounds = collectActiveTouchBounds(moveDirtyScratch, hasDirtyBounds);
+            }
             invalidateTouchBounds(moveDirtyScratch, hasDirtyBounds);
         }
         return handled;
@@ -1092,11 +1148,10 @@ public final class HangulKeyboardView extends View
                 state,
                 event.getX(pointerIndex),
                 event.getY(pointerIndex))) {
-            removeTouchState(state, true);
-            flushPendingTouchOutputs();
+            removeTouchState(state, true, true);
             return true;
         }
-        boolean repeatAlreadyFired = repeatController.hasFired(state);
+        boolean repeatAlreadyFired = state.repeatOutputAlreadyEmitted || repeatController.hasFired(state);
         if (!state.longPressTriggered
                 && !repeatAlreadyFired
                 && !state.tapOutputAlreadyEmitted
@@ -1129,8 +1184,7 @@ public final class HangulKeyboardView extends View
                 performClick();
             }
         }
-        removeTouchState(state, true);
-        flushPendingTouchOutputs();
+        removeTouchState(state, true, true);
         return true;
     }
 
@@ -1186,6 +1240,7 @@ public final class HangulKeyboardView extends View
             if (repeatValue != null) {
                 repeatController.start(state, repeatValue, settings.repeatIntervalMs, settings.repeatIntervalMs, true);
             } else {
+                gestureEvidence.arm(gestureEvidence.resolve(state.evidence));
                 emitValue(state.keySlot.key.valueFor(GestureAction.LONG_PRESS));
             }
             updatePreviewPopup();
@@ -1256,6 +1311,7 @@ public final class HangulKeyboardView extends View
         state.oneFinger.markCommitted(keySlot, action);
         state.activeAction = action == null ? GestureAction.TAP : action;
         rememberDebugTouch(state, state.activeAction, keySlot);
+        gestureEvidence.arm(gestureEvidence.resolve(state.evidence));
         emitValue(value);
         if (!activeTouches.contains(state)) {
             return;
@@ -1633,6 +1689,7 @@ public final class HangulKeyboardView extends View
                 output.shadowAction,
                 output.shadowScore,
                 output.shadowApplied);
+        pendingOutput.evidence = gestureEvidence.resolve(state.evidence);
         pendingTouchOutputs.add(pendingOutput);
         flushPendingTouchOutputs();
     }
@@ -1654,6 +1711,7 @@ public final class HangulKeyboardView extends View
         if (output == null) {
             return;
         }
+        gestureEvidence.arm(output.evidence);
         emitValue(output.value);
         logTypingProbeEmit(output);
         rememberTextTouch(output);
@@ -1757,12 +1815,35 @@ public final class HangulKeyboardView extends View
     }
 
     private void emitValue(String value) {
+        NextGestureEvidence.Ticket ticket = gestureEvidence.takeArmed();
+        Object repeatOwner = repeatController.takeEmissionOwner();
+        if (repeatOwner instanceof TouchState) {
+            TouchState repeated = (TouchState) repeatOwner;
+            // RepeatController has one current owner. Remember an already-emitted
+            // repeat on its original touch even if another pointer takes ownership.
+            repeated.repeatOutputAlreadyEmitted = true;
+            if (ticket == null && gestureEvidence.enabled()) {
+                ticket = gestureEvidence.resolve(repeated.evidence);
+            }
+        }
         if (KeyboardCommands.CMD_NOOP.equals(value)) {
+            gestureEvidence.cancel(ticket);
             return;
         }
         if (listener != null && value != null && !value.isEmpty()) {
-            listener.accept(value);
+            if (ticket == null) {
+                listener.accept(value);
+            } else {
+                NextGestureEvidence.Ticket previous = gestureEvidence.enterDispatch(ticket);
+                try {
+                    listener.accept(value);
+                } finally {
+                    gestureEvidence.leaveDispatch(ticket, previous);
+                }
+            }
             recordImmediateDeleteIfNeeded(value);
+        } else {
+            gestureEvidence.cancel(ticket);
         }
     }
 
@@ -1948,13 +2029,20 @@ public final class HangulKeyboardView extends View
 
     private void clearTouchState() {
         boolean hasDirtyBounds = collectActiveTouchBounds(touchDirtyScratch);
-        for (TouchState state : new ArrayList<>(activeTouches)) {
+        removeCallbacks(previewPopupUpdateRunnable);
+        previewPopupUpdateScheduled = false;
+        animationFrameScheduled = false;
+        for (TouchState state : activeTouches) {
+            gestureEvidence.cancel(state.evidence);
             cancelLongPressTimer(state);
             cancelSingleInputHoldCommit(state);
             cancelSingleInputCandidateSelection(state);
         }
         activeTouches.clear();
         oneFingerPointerOwnership.reset();
+        for (PendingTouchOutput output : pendingTouchOutputs) {
+            gestureEvidence.cancel(output.evidence);
+        }
         pendingTouchOutputs.clear();
         recentTextTouchSamples.clear();
         lastTextTouchSample = null;
@@ -1974,12 +2062,20 @@ public final class HangulKeyboardView extends View
     }
 
     private void removeTouchState(TouchState state, boolean stopRepeat) {
+        removeTouchState(state, stopRepeat, false);
+    }
+
+    private void removeTouchState(TouchState state, boolean stopRepeat, boolean flushAfterRemoval) {
+        if (!activeTouches.contains(state)) return; // listener may have synchronously changed the mode
         touchDirtyScratch.setEmpty();
         boolean hasDirtyBounds = unionTouchStateBounds(touchDirtyScratch, state, false);
+        float dirtyLeft = touchDirtyScratch.left, dirtyTop = touchDirtyScratch.top;
+        float dirtyRight = touchDirtyScratch.right, dirtyBottom = touchDirtyScratch.bottom;
         cancelLongPressTimer(state);
         cancelSingleInputHoldCommit(state);
         cancelSingleInputCandidateSelection(state);
         activeTouches.remove(state);
+        gestureEvidence.cancel(state.evidence);
         oneFingerPointerOwnership.releaseOwner(state.pointerId);
         enqueuePreviewBubble(state);
         if (state.pointerId == previewPointerId) {
@@ -1988,7 +2084,12 @@ public final class HangulKeyboardView extends View
         if (stopRepeat) {
             repeatController.stop(state);
         }
+        // The preceding pointer is no longer an ordering barrier. Deliver already
+        // resolved outputs before preview work and the existing release invalidation.
+        if (flushAfterRemoval) flushPendingTouchOutputs();
         updatePreviewPopup();
+        // A synchronous command can reenter layout or touch cleanup.
+        touchDirtyScratch.set(dirtyLeft, dirtyTop, dirtyRight, dirtyBottom);
         invalidateTouchBounds(touchDirtyScratch, hasDirtyBounds);
     }
 
@@ -2041,6 +2142,7 @@ public final class HangulKeyboardView extends View
         int top = Math.max(0, (int) Math.floor(bounds.top - pad));
         int right = Math.min(getWidth(), (int) Math.ceil(bounds.right + pad));
         int bottom = Math.min(getHeight(), (int) Math.ceil(bounds.bottom + pad));
+        if (gestureEvidence.enabled()) gestureEvidence.redrawRequested();
         invalidate(left, top, Math.max(left + 1, right), Math.max(top + 1, bottom));
     }
 
@@ -2150,6 +2252,7 @@ public final class HangulKeyboardView extends View
 
     private void layoutKeys(int width, int height) {
         if (width <= 1 || height <= 1) {
+            if (!activeTouches.isEmpty() || !pendingTouchOutputs.isEmpty()) clearTouchState();
             return;
         }
         if (rows.isEmpty()) {
@@ -2168,7 +2271,13 @@ public final class HangulKeyboardView extends View
                 Math.max(1, height),
                 density);
         if (slots.isEmpty()) {
+            if (!activeTouches.isEmpty() || !pendingTouchOutputs.isEmpty()) clearTouchState();
             return;
+        }
+        // A pointer owns the resolved geometry instance captured at DOWN. Never let
+        // a new slot generation retarget it or leave pending output bound to stale geometry.
+        if (!activeTouches.isEmpty() || !pendingTouchOutputs.isEmpty()) {
+            clearTouchState();
         }
         accessibilityNodeProvider.resetVirtualFocus();
         keySlots.clear();
@@ -3934,7 +4043,10 @@ public final class HangulKeyboardView extends View
             return;
         }
         LinearGradient shader;
-        if (pressProgress <= 0f && keySlot.idleFaceShader != null) {
+        boolean idle = pressProgress <= 0f;
+        if (idle && keySlot.idleFaceShader != null
+                && keySlot.idleFaceColor == faceColor
+                && keySlot.idleFaceTop == bounds.top && keySlot.idleFaceBottom == bounds.bottom) {
             shader = keySlot.idleFaceShader;
         } else {
             int[] colors = keyFaceGradientColors(faceColor, pressProgress);
@@ -3946,8 +4058,11 @@ public final class HangulKeyboardView extends View
                     colors,
                     keyFaceGradientStops(),
                     Shader.TileMode.CLAMP);
-            if (pressProgress <= 0f) {
+            if (idle) {
                 keySlot.idleFaceShader = shader;
+                keySlot.idleFaceColor = faceColor;
+                keySlot.idleFaceTop = bounds.top;
+                keySlot.idleFaceBottom = bounds.bottom;
             }
         }
         keyPaint.setShader(shader);
@@ -4364,11 +4479,7 @@ public final class HangulKeyboardView extends View
             long nowMs,
             PreviewOverlaySpec output) {
         overlayTextPaint.setTextSize(overlayTextSizeFor(bubble.label));
-        overlayTextPaint.setTypeface(KeyboardTypefaceCatalog.typefaceFor(
-                getContext(),
-                settings.fontFamily,
-                settings.primaryTextBold,
-                settings.primaryTextItalic));
+        // applyTypeface() already assigns this paint on settings changes.
         int popupWidth = PreviewBubbleLayout.widthPx(
                 overlayTextPaint.measureText(bubble.label),
                 renderDp(PREVIEW_BUBBLE_MIN_WIDTH_DP),
@@ -5629,8 +5740,10 @@ public final class HangulKeyboardView extends View
         final int rightThresholdPx;
         final float axisDominanceRatio;
         final OneFingerInputSession<KeySlot> oneFinger = new OneFingerInputSession<>();
+        NextGestureEvidence.Gesture evidence;
         GestureAction activeAction = GestureAction.TAP;
         boolean longPressTriggered;
+        boolean repeatOutputAlreadyEmitted;
         boolean tapOutputAlreadyEmitted;
         long lockAnimationStartMs = -1;
         long longPressAnimationStartMs = -1;
@@ -5672,6 +5785,7 @@ public final class HangulKeyboardView extends View
     }
 
     private static final class PendingTouchOutput {
+        NextGestureEvidence.Ticket evidence;
         final long sequence;
         final KeySlot keySlot;
         final GestureAction action;
@@ -5778,6 +5892,8 @@ public final class HangulKeyboardView extends View
         private final RectF resolvedVisualBounds;
         private final RectF resolvedHitBounds;
         LinearGradient idleFaceShader;
+        int idleFaceColor;
+        float idleFaceTop, idleFaceBottom;
         LinearGradient acrylicSurfaceShader;
 
         KeySlot(

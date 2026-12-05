@@ -120,6 +120,11 @@ final class PreviewBubbleAnimation {
         return releaseAlpha * supersededAlpha;
     }
 
+    boolean isAnimating(long nowMs, float durationScale) {
+        return released ? !expired(nowMs, true, durationScale)
+                : progressSince(nowMs, pulseTimeMs, POP_ANIMATION_MS, durationScale) < 1f;
+    }
+
     boolean expired(long nowMs, boolean motionEnabled, float durationScale) {
         if (!motionEnabled) {
             return false;
