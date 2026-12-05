@@ -9,8 +9,8 @@
 | lintDebug | PASS | PASS |
 | assembleDebug | PASS | PASS |
 | check.ps1 | PASS | PASS |
-| Dingul 16-action smoke | 16/16 PASS | Rerun on final build before publication if emulator available |
-| IME apps smoke | 8 visible, 2 installed not visible, 33 missing; script exit 0 | M must repeat and verify actual focus/delivery |
+| Dingul 16-action smoke | 16/16 PASS | 16/16 PASS; captures/dingul-typing-20261205-233826 |
+| IME apps smoke | 8 visible, 2 installed not visible, 33 missing; script exit 0 | Same outcome on version 4; M must verify actual focus/delivery |
 | Real device / end-to-end remote | NOT RUN | M gate |
 | Controlled typing latency / memory | NOT RUN; mixed smoke sample only | B/M gate |
 
