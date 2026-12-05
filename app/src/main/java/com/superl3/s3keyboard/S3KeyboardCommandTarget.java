@@ -36,6 +36,12 @@ final class S3KeyboardCommandTarget extends KeyboardCommandDispatcher.Target {
     }
 
     @Override
+    void nextWord() { service.showNextWordCorrection(); }
+
+    @Override
+    void nextPanel(NextPanelSession.Command command) { service.openNextPanel(command); }
+
+    @Override
     void correctText() {
         service.showTextActionPanel();
     }

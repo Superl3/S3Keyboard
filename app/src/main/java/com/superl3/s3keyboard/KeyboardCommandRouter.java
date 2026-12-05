@@ -19,6 +19,8 @@ final class KeyboardCommandRouter {
                 return KeyboardCommandRoute.SPACE;
             case KeyboardCommands.CMD_ENTER:
                 return KeyboardCommandRoute.ENTER;
+            case KeyboardCommands.CMD_NEXT_WORD:
+                return KeyboardCommandRoute.NEXT_WORD;
             case KeyboardCommands.CMD_CORRECT_TEXT:
                 return KeyboardCommandRoute.CORRECT_TEXT;
             case KeyboardCommands.CMD_NEWLINE:
@@ -67,6 +69,8 @@ final class KeyboardCommandRouter {
             case KeyboardCommands.CMD_HIDE:
                 return KeyboardCommandRoute.HIDE;
             default:
+                NextPanelSession.Command panel = NextPanelSession.Command.fromWireId(value);
+                if (panel != null && panel.opensPanel()) return KeyboardCommandRoute.NEXT_PANEL;
                 if (KeyboardCommands.isRemoteCommand(value)) {
                     return KeyboardCommandRoute.REMOTE;
                 }

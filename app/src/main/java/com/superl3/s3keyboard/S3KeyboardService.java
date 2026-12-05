@@ -68,6 +68,18 @@ public final class S3KeyboardService extends InputMethodService {
     private ThemeClipboardImportController themeClipboardImportController;
     private PopupWindow quickSettingsPopup;
     private View textActionOverlayView;
+    private NextEditorSession nextSession;
+    private final NextInputTrace nextInputTrace = new NextInputTrace();
+    private KoreanCorrectionEngine nextCorrection;
+    private NextCorrectionEditor.Undo nextUndo;
+    private View nextCorrectionOverlay;
+    private final NextPanelSession nextPanels = new NextPanelSession();
+    private View nextPanelView;
+    private NextEditPanelController nextEditController;
+    private NextEmojiPanelController nextEmojiController;
+    private NextEmojiCatalog nextEmojiCatalog;
+    private final java.util.concurrent.ExecutorService nextPanelWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private TextActionTransaction textActionTransaction;
     private AiTextActionSettings aiTextActionSettings = AiTextActionSettings.DEFAULT;
     private TextActionProviderClient.Operation activeTextActionProviderOperation;
@@ -161,6 +173,7 @@ public final class S3KeyboardService extends InputMethodService {
         inputRoot.addView(clipboardOverlayView, clipboardPanelController.overlayLayoutParams());
 
         initializePanelControllers();
+        resetNextSession(getCurrentInputEditorInfo());
 
         updateInputSurfaceVisibility();
         updateToolbarVisibility();
@@ -211,6 +224,7 @@ public final class S3KeyboardService extends InputMethodService {
             addTouchableViewBounds(outInsets.touchableRegion, inputContentContainer);
             addTouchableViewBounds(outInsets.touchableRegion, clipboardOverlayView);
             addTouchableViewBounds(outInsets.touchableRegion, textActionOverlayView);
+            addTouchableViewBounds(outInsets.touchableRegion, nextPanelView);
         }
     }
 
@@ -511,6 +525,7 @@ public final class S3KeyboardService extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo attribute, boolean restarting) {
         super.onStartInput(attribute, restarting);
+        closeNextSession();
         updateTransparentOverlayPresentation();
         loadSettingsForEditor(attribute);
         updateToolbarVisibility();
@@ -542,6 +557,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public void onFinishInput() {
+        closeNextSession();
         dismissPreviewPopup();
         dismissQuickSettings();
         removeClipboardListener();
@@ -587,6 +603,10 @@ public final class S3KeyboardService extends InputMethodService {
                 newSelEnd,
                 candidatesStart,
                 candidatesEnd);
+        if (nextSession != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            nextSession.invalidate();
+            cancelNextCorrection();
+        }
         if (commitOnlyEditor.shouldAcceptExternalSelectionChange(
                 oldSelStart,
                 oldSelEnd,
@@ -638,6 +658,11 @@ public final class S3KeyboardService extends InputMethodService {
         if (inputConnection == null || value == null || value.isEmpty()) {
             return;
         }
+        if (nextSession != null) nextSession.invalidate();
+        cancelNextCorrection();
+        if (!KeyboardCommands.CMD_UNDO.equals(value)
+                && !KeyboardCommands.CMD_CORRECT_TEXT.equals(value)
+                && !KeyboardCommands.CMD_NEXT_WORD.equals(value)) nextUndo = null;
         ReleaseSafeDiagnostics.recordGesture(this, value);
         commandDispatchInputConnection = inputConnection;
         try {
@@ -808,6 +833,15 @@ public final class S3KeyboardService extends InputMethodService {
         InputConnection inputConnection = commandInputConnection();
         commitCurrent(inputConnection);
         doubleSpacePeriodState.reset();
+        if (nextUndo != null) {
+            NextCorrectionEditor.Undo undo = nextUndo;
+            nextUndo = null;
+            if (!undo.restore(nextSession, inputConnection))
+                Toast.makeText(this, R.string.next_runtime_stale, Toast.LENGTH_SHORT).show();
+            else NextPersonalizationRuntime.evidence(this, nextSession).record(this, nextSession,
+                    NextLearningContract.Kind.REJECTED, undo.replacement, undo.request.original());
+            return;
+        }
         if (textActionTransaction != null
                 && textActionTransaction.restore(
                         new InputConnectionTextActionEditor(inputConnection), currentEditorPackageName)) {
@@ -1044,7 +1078,7 @@ public final class S3KeyboardService extends InputMethodService {
 
     private void inputEnglishText(InputConnection inputConnection, String text) {
         String committedText = englishShiftState.applyToInput(text);
-        InputConnectionTextOperator.commitText(inputConnection, committedText);
+        recordNextEditorAcceptance(InputConnectionTextOperator.commitText(inputConnection, committedText));
         qwertyInputAssistant.reset();
     }
 
@@ -1246,7 +1280,7 @@ public final class S3KeyboardService extends InputMethodService {
             InputConnectionTextOperator.deleteBeforeCursorCodePoint(inputConnection);
             InputConnectionTextOperator.commitText(inputConnection, ". ");
         } else {
-            InputConnectionTextOperator.commitText(inputConnection, " ");
+            recordNextEditorAcceptance(InputConnectionTextOperator.commitText(inputConnection, " "));
         }
         qwertyInputAssistant.reset();
     }
@@ -1264,7 +1298,18 @@ public final class S3KeyboardService extends InputMethodService {
     }
 
     @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && (nextPanelView != null || nextCorrectionOverlay != null)) {
+            closeNextPanel();
+            cancelNextCorrection();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
     public void onFinishInputView(boolean finishingInput) {
+        closeNextSession();
         super.onFinishInputView(finishingInput);
     }
 
@@ -1546,8 +1591,20 @@ public final class S3KeyboardService extends InputMethodService {
         android.widget.Button restore = SettingsRowBuilder.weightedButton(
                 this, primaryRow, R.string.text_action_restore, 3, 0,
                 view -> restoreOriginalTextAction());
-        restore.setEnabled(textActionTransaction != null);
+        restore.setEnabled(textActionTransaction != null || nextUndo != null);
         panel.addView(primaryRow, SettingsRowBuilder.matchWrapWithTop(this, 6));
+        if (nextSession != null && nextSession.policy.correction) {
+            SettingsRowBuilder.buttonRow(this, panel, R.string.next_runtime_word, 4,
+                    view -> showNextWordCorrection());
+        }
+        if (nextSession != null && nextSession.policy.panels) {
+            LinearLayout nextRow = SettingsRowBuilder.horizontal(this);
+            SettingsRowBuilder.weightedButton(this, nextRow, R.string.next_runtime_edit, 0, 3,
+                    view -> openNextPanel(NextPanelSession.Command.OPEN_EDIT));
+            SettingsRowBuilder.weightedButton(this, nextRow, R.string.next_runtime_emoji, 3, 0,
+                    view -> openNextPanel(NextPanelSession.Command.OPEN_EMOJI));
+            panel.addView(nextRow, SettingsRowBuilder.matchWrapWithTop(this, 4));
+        }
 
         LinearLayout rewriteRow = SettingsRowBuilder.horizontal(this);
         android.widget.Button polish = SettingsRowBuilder.weightedButton(
@@ -1921,6 +1978,16 @@ public final class S3KeyboardService extends InputMethodService {
 
     private void restoreOriginalTextAction() {
         InputConnection inputConnection = getCurrentInputConnection();
+        if (nextUndo != null) {
+            NextCorrectionEditor.Undo undo = nextUndo;
+            nextUndo = null;
+            if (!undo.restore(nextSession, inputConnection))
+                Toast.makeText(this, R.string.next_runtime_stale, Toast.LENGTH_SHORT).show();
+            else NextPersonalizationRuntime.evidence(this, nextSession).record(this, nextSession,
+                    NextLearningContract.Kind.REJECTED, undo.replacement, undo.request.original());
+            dismissTextActionPanel();
+            return;
+        }
         TextActionTransaction transaction = textActionTransaction;
         if (inputConnection != null && transaction != null
                 && transaction.restore(new InputConnectionTextActionEditor(inputConnection), currentEditorPackageName)) {
@@ -1949,6 +2016,270 @@ public final class S3KeyboardService extends InputMethodService {
         return TextActionRange.resolve(extracted.text.toString(), extracted.startOffset,
                 extracted.startOffset + extracted.selectionStart,
                 extracted.startOffset + extracted.selectionEnd);
+    }
+
+    private void recordNextEditorAcceptance(boolean accepted) {
+        if (!nextInputTrace.enabled() || inputView == null) return;
+        NextGestureEvidence.Ticket ticket = inputView.currentInputEvidence();
+        if (ticket != null) {
+            nextInputTrace.record(ticket.sequence, ticket.pointerId, accepted
+                    ? NextInputTrace.Stage.EDITOR_ACCEPTED : NextInputTrace.Stage.EDITOR_REJECTED,
+                    HangulKeyboardView.inputTraceUptimeNanos());
+        }
+    }
+
+    private void closeNextSession() {
+        nextInputTrace.stop();
+        if (nextSession != null) nextSession.close();
+        nextSession = null;
+        nextUndo = null;
+        cancelNextCorrection();
+        closeNextPanel();
+        if (inputView != null) inputView.setNextKeyMapping(null, null);
+    }
+
+    private void resetNextSession(EditorInfo info) {
+        closeNextSession();
+        nextSession = new NextEditorSession(NextEditorSession.Policy.from(editorPolicy, info,
+                settings.remoteModeEnabled || watchRadialInputEnabled, NextPersonalizationRuntime.optedIn(this)));
+        nextInputTrace.start(nextSession, BuildConfig.DEBUG && android.util.Log.isLoggable("S3NextInputTrace", android.util.Log.DEBUG));
+        if (inputView != null) inputView.setNextInputTrace(nextInputTrace);
+        applyNextKeyMapping();
+    }
+
+    private void applyNextKeyMapping() {
+        if (inputView == null) return;
+        NextCustomKeyStore.Document document = null;
+        if (nextSession != null && nextSession.policy.customKeys) {
+            try { document = new NextCustomKeyStore(this).load(); }
+            catch (IllegalArgumentException unreadable) { /* preserve stored document, use defaults */ }
+        }
+        inputView.setNextKeyMapping(document, nextSession);
+        NextScreenLayoutProfiles profiles = NextScreenLayoutProfiles.EMPTY;
+        if (nextSession != null && nextSession.policy.customKeys) {
+            try { profiles = NextScreenLayoutProfiles.load(this); }
+            catch (RuntimeException invalid) { /* do not overwrite unknown/corrupt data */ }
+        }
+        inputView.setNextScreenProfiles(profiles);
+    }
+
+    private void cancelNextCorrection() {
+        if (nextCorrectionOverlay != null && nextCorrection != null) nextCorrection.cancel();
+        if (nextCorrectionOverlay != null && nextCorrectionOverlay == textActionOverlayView)
+            dismissTextActionPanel();
+        nextCorrectionOverlay = null;
+    }
+
+    void showNextWordCorrection() {
+        if (nextSession == null || !nextSession.policy.correction || inputRoot == null) return;
+        InputConnection connection = getCurrentInputConnection();
+        if (connection == null) return;
+        closeNextPanel();
+        cancelActiveProviderTextAction(true);
+        cancelNextCorrection();
+        commitCurrent(connection);
+        NextEditorSession session = nextSession;
+        NextEditorSession.Snapshot snapshot = NextCorrectionEditor.capture(session, connection);
+        KoreanCorrectionContract.Request request = NextCorrectionEditor.word(snapshot);
+        if (request == null) {
+            if (settings.keyboardMode == KeyboardMode.ENGLISH) correctCurrentEnglishWord(connection);
+            else Toast.makeText(this, R.string.next_runtime_no_word, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // The engine is layout-specific. Cache its model until the session is reset.
+        boolean qwerty = layoutProfiles.activeIsQwerty(KeyboardMode.HANGUL);
+        if (nextCorrection == null || nextCorrectionQwerty != qwerty) {
+            if (nextCorrection != null) nextCorrection.close();
+            nextCorrectionQwerty = qwerty;
+            nextCorrection = KoreanCorrectionEngine.bundled(getAssets(), qwerty
+                    ? KoreanTypoModel.qwerty() : KoreanTypoModel.dingul());
+        }
+        KoreanCorrectionEngine engine = nextCorrection;
+        LinearLayout loading = newTextActionPanel();
+        SettingsRowBuilder.labelRow(this, loading, R.string.next_runtime_loading, 0);
+        SettingsRowBuilder.buttonRow(this, loading, R.string.next_runtime_cancel, 4, v -> cancelNextCorrection());
+        showTextActionOverlay(loading, null);
+        View marker = textActionOverlayView;
+        nextCorrectionOverlay = marker;
+        try {
+            NextPersonalizationRuntime.Evidence learning = NextPersonalizationRuntime.evidence(this, session);
+            engine.submit(request, learning.snapshot, (generation, result) ->
+                    mainHandler.post(() -> {
+                        if (nextSession != session || nextCorrectionOverlay != marker || textActionOverlayView != marker)
+                            return;
+                        if (!engine.isCurrent(generation, result)
+                                || !learning.isCurrent(this, session)
+                                || !NextCorrectionEditor.sameWindow(snapshot,
+                                    NextCorrectionEditor.capture(session, getCurrentInputConnection()))) {
+                            cancelNextCorrection();
+                            return;
+                        }
+                        LinearLayout panel = newTextActionPanel();
+                        SettingsRowBuilder.labelRow(this, panel, R.string.next_runtime_word, 0);
+                        panel.addView(textActionBody(request.original()), SettingsRowBuilder.matchWrap());
+                        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                        LinearLayout picks = SettingsRowBuilder.vertical(this);
+                        scroll.addView(picks);
+                        panel.addView(scroll, new LinearLayout.LayoutParams(-1, SettingsRowBuilder.dp(this, 110)));
+                        if (result.candidates.isEmpty()) {
+                            SettingsRowBuilder.labelRow(this, picks, R.string.next_runtime_no_candidate, 0);
+                        }
+                        for (KoreanCorrectionContract.Candidate candidate : result.candidates) {
+                            android.widget.Button button = new android.widget.Button(this);
+                            button.setText(candidate.replacement);
+                            button.setAllCaps(false);
+                            button.setOnClickListener(v -> pickNextCorrection(session, result, candidate, learning));
+                            picks.addView(button, SettingsRowBuilder.matchWrap());
+                        }
+                        SettingsRowBuilder.buttonRow(this, panel, R.string.next_runtime_cancel, 4, v -> cancelNextCorrection());
+                        showTextActionOverlay(panel, null);
+                        nextCorrectionOverlay = textActionOverlayView;
+                    }));
+        } catch (RuntimeException unavailable) {
+            cancelNextCorrection();
+            Toast.makeText(this, R.string.next_runtime_no_candidate, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean nextCorrectionQwerty;
+
+    private void pickNextCorrection(NextEditorSession session, KoreanCorrectionContract.Result result,
+                                    KoreanCorrectionContract.Candidate candidate, NextPersonalizationRuntime.Evidence learning) {
+        InputConnection connection = getCurrentInputConnection();
+        if (nextSession != session || !learning.isCurrent(this, session) || nextCorrectionOverlay == null
+                || nextCorrectionOverlay != textActionOverlayView
+                || !NextCorrectionEditor.canPick(session, result, candidate,
+                    NextCorrectionEditor.capture(session, connection))) {
+            cancelNextCorrection();
+            Toast.makeText(this, R.string.next_runtime_stale, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        nextUndo = null;
+        textActionTransaction = null;
+        if (NextCorrectionEditor.replace(connection, result.request.start, result.request.end, candidate.replacement)) {
+            NextEditorSession.Snapshot verified = NextCorrectionEditor.capture(session, connection);
+            if (NextCorrectionEditor.verifyReplacement(result.request, candidate.replacement, verified)) {
+                nextUndo = new NextCorrectionEditor.Undo(session, result.request, candidate.replacement, verified);
+                learning.record(this, session, NextLearningContract.Kind.EXPLICIT_PICK,
+                        candidate.replacement, result.request.original());
+            }
+        }
+        session.invalidate();
+        doubleSpacePeriodState.reset();
+        previousTextRepairState.reset();
+        qwertyInputAssistant.reset();
+        cancelNextCorrection();
+        if (nextUndo == null)
+            Toast.makeText(this, R.string.next_runtime_stale, Toast.LENGTH_SHORT).show();
+    }
+
+    private final NextEditCommandExecutor.Authority nextAuthority = new NextEditCommandExecutor.Authority() {
+        public NextEditorSession session() { return nextSession; }
+        public InputConnection connection() { return getCurrentInputConnection(); }
+        public boolean prepare(InputConnection expected) {
+            if (nextSession == null || !nextSession.policy.panels || expected != getCurrentInputConnection()) return false;
+            commitCurrent(expected);
+            nextSession.invalidate();
+            nextUndo = null;
+            textActionTransaction = null;
+            doubleSpacePeriodState.reset();
+            previousTextRepairState.reset();
+            qwertyInputAssistant.reset();
+            return expected == getCurrentInputConnection();
+        }
+        public boolean contextMenu(InputConnection expected, int action) {
+            return expected == getCurrentInputConnection()
+                    && ImeConnectionDispatcher.performNextContextMenu(expected, action);
+        }
+    };
+
+    void openNextPanel(NextPanelSession.Command command) {
+        if (command == null || !command.opensPanel() || nextSession == null
+                || !nextSession.policy.panels || inputRoot == null) return;
+        closeNextPanel();
+        cancelActiveProviderTextAction(true);
+        cancelNextCorrection();
+        dismissTextActionPanel();
+        dismissQuickSettings();
+        NextEditorSession session = nextSession;
+        NextPanelSession.Panel panel = command == NextPanelSession.Command.OPEN_EDIT
+                ? NextPanelSession.Panel.EDIT : NextPanelSession.Panel.EMOJI;
+        NextPanelSession.Ticket ticket = nextPanels.open(panel, session);
+        if (ticket == null) return;
+        if (panel == NextPanelSession.Panel.EDIT) {
+            nextEditController = new NextEditPanelController(nextPanels, ticket, () -> nextSession,
+                    new NextEditPanelController.Host() {
+                        public boolean command(NextPanelSession.Command cmd) {
+                            return NextEditCommandExecutor.dispatch(nextPanels, ticket, nextAuthority, cmd, null, null);
+                        }
+                        public boolean extra(NextEditCommandExecutor.Extra extra) {
+                            return NextEditCommandExecutor.dispatchExtra(nextPanels, ticket, nextAuthority, extra);
+                        }
+                        public void openClipboard() { closeNextPanel(); toggleClipboardPanel(); }
+                        public void dismiss() { closeNextPanel(); }
+                    }, settings);
+            mountNextPanel(nextEditController.create(this));
+        } else if (nextEmojiCatalog != null) {
+            mountNextEmoji(ticket, nextEmojiCatalog);
+        } else {
+            LinearLayout loading = newTextActionPanel();
+            SettingsRowBuilder.labelRow(this, loading, R.string.next_runtime_loading, 0);
+            SettingsRowBuilder.buttonRow(this, loading, R.string.next_runtime_cancel, 4, v -> closeNextPanel());
+            mountNextPanel(loading);
+            nextPanelWorker.execute(() -> {
+                NextEmojiCatalog catalog;
+                try { catalog = NextEmojiCatalog.load(getApplicationContext()); }
+                catch (java.io.IOException | RuntimeException failure) { catalog = null; }
+                final NextEmojiCatalog loaded = catalog;
+                mainHandler.post(() -> {
+                    if (!nextPanels.isActive(ticket, nextSession)) return;
+                    if (loaded == null) {
+                        closeNextPanel();
+                        Toast.makeText(this, R.string.next_runtime_unavailable, Toast.LENGTH_SHORT).show();
+                    } else {
+                        nextEmojiCatalog = loaded;
+                        mountNextEmoji(ticket, loaded);
+                    }
+                });
+            });
+        }
+    }
+
+    private void mountNextEmoji(NextPanelSession.Ticket ticket, NextEmojiCatalog catalog) {
+        nextEmojiController = new NextEmojiPanelController(nextPanels, ticket, () -> nextSession,
+                new NextEmojiPanelController.Host() {
+                    public boolean insert(String emoji) {
+                        return NextEditCommandExecutor.dispatch(nextPanels, ticket, nextAuthority,
+                                NextPanelSession.Command.INSERT_EMOJI, emoji, catalog);
+                    }
+                    public String contextKeywords() {
+                        if (!nextPanels.isActive(ticket, nextSession)) return null;
+                        NextEditorSession.Snapshot snapshot = NextCorrectionEditor.capture(nextSession, getCurrentInputConnection());
+                        return snapshot == null ? null : snapshot.text;
+                    }
+                    public void dismiss() { closeNextPanel(); }
+                }, catalog);
+        mountNextPanel(nextEmojiController.create(this));
+    }
+
+    private void mountNextPanel(View view) {
+        if (inputRoot == null || view == null) { closeNextPanel(); return; }
+        if (nextPanelView != null) inputRoot.removeView(nextPanelView);
+        nextPanelView = view;
+        inputRoot.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        view.bringToFront();
+        requestOverlayTouchableRegionUpdate();
+    }
+
+    private void closeNextPanel() {
+        nextPanels.close();
+        if (nextEditController != null) nextEditController.dismiss();
+        if (nextEmojiController != null) nextEmojiController.dismiss();
+        nextEditController = null;
+        nextEmojiController = null;
+        if (inputRoot != null && nextPanelView != null) inputRoot.removeView(nextPanelView);
+        nextPanelView = null;
+        requestOverlayTouchableRegionUpdate();
     }
 
     private void dismissTextActionPanel() {
@@ -2148,10 +2479,12 @@ public final class S3KeyboardService extends InputMethodService {
     }
 
     private void applyCurrentSettingsToInputView() {
+        resetNextSession(getCurrentInputEditorInfo());
         if (inputView != null) {
             inputView.setKeyboardSurface(editorPolicy.surface);
             inputView.setLayoutProfiles(layoutProfiles);
             inputView.setSettings(settings);
+            applyNextKeyMapping();
             inputView.setTransparentOverlayPresentation(
                     transparentOverlayInputEnabled || watchRadialInputEnabled);
             inputView.setTransparentOverlayStyle(transparentOverlayStyle);
@@ -2245,6 +2578,10 @@ public final class S3KeyboardService extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        closeNextSession();
+        if (nextCorrection != null) nextCorrection.close();
+        nextCorrection = null;
+        nextPanelWorker.shutdownNow();
         cancelActiveProviderTextAction(true);
         mainHandler.removeCallbacksAndMessages(null);
         pendingVoiceInput = null;

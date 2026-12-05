@@ -7,6 +7,8 @@ enum KeyboardCommandRoute {
     SPACE,
     ENTER,
     CORRECT_TEXT,
+    NEXT_WORD,
+    NEXT_PANEL,
     NEWLINE,
     MOVE_LEFT,
     MOVE_RIGHT,

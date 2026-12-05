@@ -23,6 +23,12 @@ final class KeyboardCommandDispatcher {
             case ENTER:
                 target.enter();
                 return;
+            case NEXT_WORD:
+                target.nextWord();
+                return;
+            case NEXT_PANEL:
+                target.nextPanel(NextPanelSession.Command.fromWireId(value));
+                return;
             case CORRECT_TEXT:
                 target.correctText();
                 return;
@@ -108,6 +114,10 @@ final class KeyboardCommandDispatcher {
         abstract void enter();
 
         abstract void correctText();
+
+        void nextWord() {}
+
+        void nextPanel(NextPanelSession.Command command) {}
 
         abstract void newline();
 

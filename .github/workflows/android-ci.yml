@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - integration/newswipe-next
   pull_request:
   workflow_dispatch:
 
@@ -25,13 +26,20 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Run unit checks
-        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Validate theme contracts
+        run: |
+          node tools/sync-themes.mjs --check --report
+          node tools/check-material-surfaces.mjs
+          node --check web-theme-builder/app.js
+      - name: Run unit checks and lint
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
 
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug

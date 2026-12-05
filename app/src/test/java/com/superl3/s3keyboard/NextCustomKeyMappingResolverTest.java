@@ -144,7 +144,8 @@ public final class NextCustomKeyMappingResolverTest {
         NextKeyMapping.Overrides o = NextCustomKeyMappingResolver.enterPreset(NextKeyMapping.Overrides.EMPTY,
                 c,k,NextCustomKeyMappingResolver.EnterPreset.CORRECTION_SHORTCUT);
         assertEquals(KeyboardCommands.CMD_ENTER, resolve(c,k,GestureAction.TAP,o,NextEditorSessionTest.normal()));
-        assertEquals(KeyboardCommands.CMD_CORRECT_TEXT, resolve(c,k,GestureAction.UP,o,NextEditorSessionTest.normal()));
+        assertEquals(KeyboardCommands.CMD_NEXT_WORD, resolve(c,k,GestureAction.UP,o,NextEditorSessionTest.normal()));
+        assertEquals(KeyboardCommandRoute.NEXT_WORD, KeyboardCommandRouter.route(KeyboardCommands.CMD_NEXT_WORD));
         NextEditorSession restricted = NextEditorSessionTest.session(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,0,false,true);
         assertEquals(k.valueFor(GestureAction.UP), resolve(c,k,GestureAction.UP,o,restricted));

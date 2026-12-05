@@ -91,6 +91,13 @@ final class ImeConnectionDispatcher {
         return sendCompleteSoftKey(softKeySender, keyCode, 0);
     }
 
+    static boolean performNextContextMenu(InputConnection connection, int action) {
+        if (connection == null) return false;
+        if (action != android.R.id.copy && action != android.R.id.cut && action != android.R.id.paste
+                && action != android.R.id.selectAll && action != android.R.id.redo) return false;
+        return connection.performContextMenuAction(action);
+    }
+
     static boolean performUndo(InputConnection inputConnection) {
         return inputConnection != null
                 && inputConnection.performContextMenuAction(android.R.id.undo);

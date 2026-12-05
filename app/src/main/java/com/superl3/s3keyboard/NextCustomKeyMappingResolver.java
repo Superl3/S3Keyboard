@@ -27,7 +27,7 @@ final class NextCustomKeyMappingResolver {
         UNDO(KeyboardCommands.CMD_UNDO, "Undo"),
         EDIT(NextPanelSession.Command.OPEN_EDIT.wireId(), "Text editing panel"),
         EMOJI(NextPanelSession.Command.OPEN_EMOJI.wireId(), "Emoji panel"),
-        CURRENT_WORD(null, "Correct current word (requires integration)"),
+        CURRENT_WORD(KeyboardCommands.CMD_NEXT_WORD, "Correct current word"),
         SENTENCE(null, "Correct sentence (requires integration)"),
         RESTORE_ORIGINAL(null, "Restore original (requires integration)"),
         UP(null, "Cursor up (use editing panel)"),
@@ -130,7 +130,7 @@ final class NextCustomKeyMappingResolver {
             Action action = Action.forWire(binding.value);
             if ((action == Action.EDIT || action == Action.EMOJI) && !session.policy.panels)
                 return key.valueFor(gesture);
-            if (action == Action.CORRECT_EXISTING && !session.policy.correction)
+            if ((action == Action.CORRECT_EXISTING || action == Action.CURRENT_WORD) && !session.policy.correction)
                 return key.valueFor(gesture);
             return binding.value;
         }
@@ -183,7 +183,7 @@ final class NextCustomKeyMappingResolver {
         if (!KeyboardCommands.CMD_ENTER.equals(key.tap)) throw new IllegalArgumentException("Not Enter");
         NextKeyMapping.Overrides next = resetKey(source, catalog.idOf(key, false));
         if (preset == EnterPreset.CORRECTION_SHORTCUT)
-            return set(next, catalog, key, false, GestureAction.UP, Action.CORRECT_EXISTING.binding());
+            return set(next, catalog, key, false, GestureAction.UP, Action.CURRENT_WORD.binding());
         if (preset == EnterPreset.EDITING_SHORTCUT)
             return set(next, catalog, key, false, GestureAction.UP, Action.EDIT.binding());
         return next;
