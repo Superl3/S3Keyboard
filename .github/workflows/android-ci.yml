@@ -13,7 +13,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -26,9 +26,16 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: '12266719'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install required SDK packages
         shell: bash
         run: |
+          command -v sdkmanager
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          test -f "$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
