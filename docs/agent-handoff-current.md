@@ -13,6 +13,13 @@ Base HEAD when this work started: `1cbcfb7`
 4. Treat this file as the canonical rolling handoff; update it before ending a session.
 5. Keep automatic verification and runtime/manual verification separate in reports.
 
+## 2026-12-06 NewSwipe integration M (active)
+
+Branch: integration/newswipe-next; isolated checkout D:/S3Keyboard-M-20261206.
+Frozen N0 base: 18b8d9815953e87292c3eeec2da8f83a607403fe.
+M runtime implementation: 358d894bb892770f0f81236fabc4d19205a4f174; 0.3.0 / 70.
+Read docs/newswipe-next/M-FINAL.md and FINAL-TEST-MATRIX.md for pinned worker heads, evidence and remaining work. All six snapshots integrated, local checks 908/908, Dingul 16/16; actual new-feature runtime acceptance and physical latency/privacy/compatibility gates are OPEN. B/C FINAL reports absent at review. Keep main unchanged and no prerelease until acceptance. Continue the M checkpoint, not the historical SUI roadmap below.
+
 ## Current workstream — UI stabilization
 
 The 2026-09 S01-S09 product-expansion roadmap and installable beta publishing work are treated as complete. Do not reopen them as unfinished work.
