@@ -15,7 +15,7 @@ Base HEAD when this work started: `1cbcfb7`
 
 ## 2026-12-06 NewSwipe integration M (active)
 
-Latest: v0.3.2/72, code adde0986c57ec3fa9aff322ae6ac2cd9e4bdf1bc, CI 47545356819 PASS, 912/912 local tests, one English correction E2E PASS. Read docs/newswipe-next/M-032-CHECKPOINT.md first; older checkpoint below is historical. Release HOLD.
+Latest: v0.3.3/73, runtime f89c517f42dec7a9bf15371d2077a5aab147f88e, 924/924 local tests, committed APK built. Read docs/newswipe-next/M-033-PRETEST.md first; previous checkpoints are historical. Integrated device acceptance NOT RUN for 0.3.3; release HOLD.
 
 
 Branch: integration/newswipe-next; isolated checkout D:/S3Keyboard-M-20261206.

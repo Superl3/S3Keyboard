@@ -1,5 +1,7 @@
 # M verification matrix - 2026-12-06 KST
 
+**Latest checkpoint:** [M-033-PRETEST.md](M-033-PRETEST.md) supersedes the historical implementation and automatic gate status below. v0.3.3 (73), 924/924 local tests, exact committed debug APK built. Integrated device acceptance remains NOT RUN.
+
 Scope: M runtime implementation 358d894bb892770f0f81236fabc4d19205a4f174. Original main and N0 evidence remain in 03-TEST-MATRIX.md. This matrix is a partial checkpoint, not release acceptance.
 
 | Gate | Original main | M integrated checkpoint |

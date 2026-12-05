@@ -1,5 +1,7 @@
 # M integration checkpoint - 2026-12-06 KST
 
+**Latest checkpoint:** [M-033-PRETEST.md](M-033-PRETEST.md) supersedes the historical implementation and automatic gate status below. v0.3.3 (73), 924/924 local tests, exact committed debug APK built. Integrated device acceptance remains NOT RUN.
+
 Status: PARTIAL. Integrated source and local automatic gates PASS. Runtime acceptance, performance comparison, production readiness, and final release remain OPEN. This is not an acceptance or release sign-off.
 
 ## Provenance
