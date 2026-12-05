@@ -15,6 +15,9 @@ Base HEAD when this work started: `1cbcfb7`
 
 ## 2026-12-06 NewSwipe integration M (active)
 
+Latest: v0.3.2/72, code adde0986c57ec3fa9aff322ae6ac2cd9e4bdf1bc, CI 47545356819 PASS, 912/912 local tests, one English correction E2E PASS. Read docs/newswipe-next/M-032-CHECKPOINT.md first; older checkpoint below is historical. Release HOLD.
+
+
 Branch: integration/newswipe-next; isolated checkout D:/S3Keyboard-M-20261206.
 Frozen N0 base: 18b8d9815953e87292c3eeec2da8f83a607403fe.
 M runtime implementation: 358d894bb892770f0f81236fabc4d19205a4f174; 0.3.0 / 70.
