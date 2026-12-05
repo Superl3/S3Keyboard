@@ -298,6 +298,10 @@ public final class LayoutEditorActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT));
         toolbar.addView(spacer);
 
+        Button screenProfileButton = SettingsRowBuilder.button(this, getString(R.string.next_layout_title));
+        screenProfileButton.setOnClickListener(v -> NextScreenLayoutEditor.show(this, currentSettings, currentProfiles));
+        toolbar.addView(screenProfileButton, SettingsRowBuilder.wrapContentWithLeft(this, 4));
+
         Button resetButton = SettingsRowBuilder.button(this, "초기화");
         resetButton.setOnClickListener(v -> resetSettings());
         toolbar.addView(resetButton, SettingsRowBuilder.wrapContentWithLeft(this, 4));
