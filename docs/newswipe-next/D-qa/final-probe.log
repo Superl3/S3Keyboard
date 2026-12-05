@@ -1,0 +1,18 @@
+--------- beginning of main
+12-05 15:58:07.472  5326  5326 I DPanelQA: probe ready
+12-05 15:58:08.091  5326  5326 I DPanelQA: edit rendered=1080x715 density=2.75
+12-05 15:58:08.167  5326  5326 I DPanelQA: PROBE grapheme_left PASS
+12-05 15:58:08.168  5326  5326 I DPanelQA: PROBE grapheme_select_right PASS
+12-05 15:58:08.191  5326  5326 I DPanelQA: PROBE copy_selection PASS
+12-05 15:58:08.203  5326  5326 I DPanelQA: PROBE cut_selection PASS
+12-05 15:58:08.282  5326  5326 I DPanelQA: PROBE paste_selection PASS
+12-05 15:58:08.291  5326  5326 I DPanelQA: PROBE word_left PASS
+12-05 15:58:08.292  5326  5326 I DPanelQA: PROBE line_start PASS
+12-05 15:58:08.292  5326  5326 I DPanelQA: PROBE line_end PASS
+12-05 15:58:08.299  5326  5326 I DPanelQA: PROBE empty_move PASS
+12-05 15:58:08.307  5326  5326 I DPanelQA: PROBE clipboard_insert PASS
+12-05 15:58:08.307  5326  5326 I DPanelQA: PROBE closed_ticket PASS
+12-05 15:58:08.307  5326  5326 I DPanelQA: PROBE password_denied PASS
+12-05 15:58:08.307  5326  5326 I DPanelQA: PROBE remote_denied PASS
+12-05 15:58:08.324  5326  5326 I DPanelQA: edit probe complete; see DPanelQA
+12-05 15:58:08.391  5326  5326 I DPanelQA: edit rendered=1080x715 density=2.75

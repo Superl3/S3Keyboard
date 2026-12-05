@@ -13,6 +13,16 @@ Base HEAD when this work started: `1cbcfb7`
 4. Treat this file as the canonical rolling handoff; update it before ending a session.
 5. Keep automatic verification and runtime/manual verification separate in reports.
 
+## 2026-12-06 NewSwipe integration M (active)
+
+Latest: v0.3.3/73, runtime f89c517f42dec7a9bf15371d2077a5aab147f88e, 924/924 local tests, committed APK built. Read docs/newswipe-next/M-033-PRETEST.md first; previous checkpoints are historical. Integrated device acceptance NOT RUN for 0.3.3; release HOLD.
+
+
+Branch: integration/newswipe-next; isolated checkout D:/S3Keyboard-M-20261206.
+Frozen N0 base: 18b8d9815953e87292c3eeec2da8f83a607403fe.
+M runtime implementation: 358d894bb892770f0f81236fabc4d19205a4f174; 0.3.0 / 70.
+Read docs/newswipe-next/M-FINAL.md and FINAL-TEST-MATRIX.md for pinned worker heads, evidence and remaining work. All six snapshots integrated, local checks 908/908, Dingul 16/16; actual new-feature runtime acceptance and physical latency/privacy/compatibility gates are OPEN. B/C FINAL reports absent at review. Keep main unchanged and no prerelease until acceptance. Continue the M checkpoint, not the historical SUI roadmap below.
+
 ## Current workstream — UI stabilization
 
 The 2026-09 S01-S09 product-expansion roadmap and installable beta publishing work are treated as complete. Do not reopen them as unfinished work.
@@ -323,3 +333,9 @@ Release signing is the only build blocker: `scripts\build-release.ps1` reaches `
 - The user's remaining visible "address bar" could not be visually reproduced in this session because the physical phone remained locked. Window/input state showed Samsung Internet (`com.sec.android.app.sbrowser`) as the focused app, so host-app bottom address chrome is a plausible source, but this is not yet claimed as proven. Capture the unlocked exact problem screen before attempting any host-app-specific workaround.
 - Focused `ProductionReadinessConfigTest` PASS. Canonical `scripts/check.ps1` PASS: theme validation 0 warnings, KeyboardSettings audit 70 fields/0 unused, full debug unit tests, lint, and assembleDebug all succeeded (`BUILD SUCCESSFUL in 1m 8s`).
 - Installable APK refreshed at `dist\mimic-keyboard-debug.apk` and installed successfully on SM-S937N as version 3 / 0.1.1.
+
+## NewSwipe Next N0 common baseline - 2026-12-05
+
+- Separate integration branch `integration/newswipe-next`; do not merge into main or modify the existing XR PR.
+- Read `docs/newswipe-next/00-BASELINE.md`, `01-CONTRACT.md`, `02-OWNERSHIP.md`, `03-TEST-MATRIX.md`, and `N0-FINAL.md` before parallel work. Resolve the N0 freeze tag `newswipe-next-n0-base` and use its exact commit, not the moving integration HEAD.
+- App default version 4 / 0.2.0; A-F version ranges and exclusive file ownership are in the ownership document. M owns shared wiring and physical-device validation. N0 contracts are inactive in ordinary input until M wires them.

@@ -1,0 +1,238 @@
+package com.superl3.s3keyboard;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsets.Type;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Disposable Android view QA fixture. Copied into app/src/debug in a detached checkout only.
+ * Never installed on a real user device and never packaged into the production branch.
+ */
+public final class DPanelQaActivity extends Activity {
+    private final NextPanelSession panels = new NextPanelSession();
+    private NextEditorSession session;
+    private NextPanelSession.Ticket ticket;
+    private InputConnection connection;
+    private EditText editor;
+    private FrameLayout panel;
+    private TextView heading;
+    private String mode;
+    private int heightDp;
+    private Context skin;
+    private NextEmojiCatalog catalog;
+    private boolean dead;
+    private final ExecutorService background = Executors.newSingleThreadExecutor();
+    private static final String SAMPLE = "한글 입력 · Editing fixture\n👩🏽‍💻 🇰🇷 ❤️\nalpha beta gamma";
+
+    private final NextEditCommandExecutor.Authority authority = new NextEditCommandExecutor.Authority() {
+        public NextEditorSession session() { return session; }
+        public InputConnection connection() { return connection; }
+        public boolean prepare(InputConnection expected) {
+            return expected == connection && expected.finishComposingText();
+        }
+        // Test fixture only: production M must route through the shared dispatcher.
+        public boolean contextMenu(InputConnection expected, int id) {
+            return expected == connection && expected.performContextMenuAction(id);
+        }
+    };
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        mode = getIntent().getStringExtra("panel");
+        if (mode == null) mode = "edit";
+        heightDp = getIntent().getIntExtra("height", 260);
+        Configuration configuration = new Configuration(getResources().getConfiguration());
+        boolean dark = getIntent().getBooleanExtra("dark", false);
+        configuration.uiMode = (configuration.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        configuration.setLocale(java.util.Locale.KOREAN);
+        skin = createConfigurationContext(configuration);
+        SettingsUiPalette palette = SettingsUiPalette.from(skin);
+        LinearLayout root = new LinearLayout(skin);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(palette.background);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(Type.systemBars() | Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        heading = new TextView(skin);
+        heading.setTextColor(palette.textPrimary);
+        heading.setTextSize(13);
+        heading.setGravity(Gravity.CENTER);
+        root.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        editor = new EditText(skin);
+        editor.setTextColor(palette.textPrimary);
+        editor.setTextSize(18);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        editor.setShowSoftInputOnFocus(false);
+        editor.setText(SAMPLE);
+        root.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        panel = new FrameLayout(skin);
+        root.addView(panel, new LinearLayout.LayoutParams(-1, dp(heightDp)));
+        setContentView(root);
+        editor.requestFocus();
+        editor.setSelection(editor.length());
+        connection = editor.onCreateInputConnection(new EditorInfo());
+        session = new NextEditorSession(NextEditorSession.Policy.from(EditorInputPolicy.DEFAULT,
+                editor.getInputType(), 0, false, true));
+        seedSyntheticClipboard();
+        update("ready");
+        if ("emoji".equals(mode)) {
+            update("loading catalog");
+            background.execute(() -> {
+                try {
+                    NextEmojiCatalog loaded = NextEmojiCatalog.load(skin);
+                    runOnUiThread(() -> { if (!dead) { catalog = loaded; open("emoji"); } });
+                } catch (Exception e) {
+                    runOnUiThread(() -> update("catalog error " + e.getClass().getSimpleName()));
+                }
+            });
+        } else if ("probe".equals(mode)) {
+            open("edit");
+            panel.postDelayed(this::probe, 500);
+        } else open(mode);
+    }
+
+    private int dp(int value) { return Math.round(value * skin.getResources().getDisplayMetrics().density); }
+    private void update(String message) {
+        heading.setText("D QA / " + mode + " / " + heightDp + "dp — " + message);
+        android.util.Log.i("DPanelQA", mode + " " + message);
+    }
+
+    private void seedSyntheticClipboard() {
+        // Only the dedicated, disposable AVD may run this activity.
+        ClipboardStore clip = new ClipboardStore(this);
+        clip.setEnabled(true);
+        clip.add("회의 시간은 오후 2시입니다.");
+        clip.add("meeting 123 — clipboard sample");
+        TextToolsStore saved = new TextToolsStore(this);
+        saved.saveClipboardItem("프로젝트 일정 확인 부탁드립니다.");
+        saved.saveClipboardItem("Thanks for reviewing the keyboard.");
+        KeyboardPreferences.saveReservedPhrase(this, GestureAction.TAP, "안녕하세요");
+        KeyboardPreferences.saveReservedPhrase(this, GestureAction.LEFT, "수고하셨습니다");
+    }
+
+    private void open(String requested) {
+        panels.close();
+        panel.removeAllViews();
+        mode = requested;
+        ticket = panels.open("emoji".equals(mode) ? NextPanelSession.Panel.EMOJI : NextPanelSession.Panel.EDIT, session);
+        View view;
+        if ("emoji".equals(mode)) {
+            view = new NextEmojiPanelController(panels, ticket, () -> session,
+                    new NextEmojiPanelController.Host() {
+                        public boolean insert(String glyph) {
+                            boolean ok = NextEditCommandExecutor.dispatch(panels, ticket, authority,
+                                    NextPanelSession.Command.INSERT_EMOJI, glyph, catalog);
+                            update("emoji accepted=" + ok);
+                            return ok;
+                        }
+                        public String contextKeywords() { return "pizza 피자"; }
+                        public void dismiss() { closePanel(); }
+                    }, catalog).create(skin);
+        } else if ("clipboard".equals(mode)) {
+            view = new NextClipboardPanelController(panels, ticket, () -> session,
+                    new NextClipboardPanelController.Host() {
+                        public boolean insert(String text) {
+                            boolean ok = NextEditCommandExecutor.dispatchClipboardText(panels, ticket, authority, text);
+                            update("clipboard accepted=" + ok);
+                            return ok;
+                        }
+                        public void editSaved(String id) { update("edit saved requested"); }
+                        public void editReserved(GestureAction action) { update("edit reserved requested"); }
+                        public void back() { open("edit"); }
+                        public void dismiss() { closePanel(); }
+                    }).create(skin);
+        } else {
+            view = new NextEditPanelController(panels, ticket, () -> session,
+                    new NextEditPanelController.Host() {
+                        public boolean command(NextPanelSession.Command command) {
+                            boolean ok = NextEditCommandExecutor.dispatch(panels, ticket, authority, command, null, null);
+                            update(command.name() + " accepted=" + ok);
+                            return ok;
+                        }
+                        public boolean extra(NextEditCommandExecutor.Extra extra) {
+                            boolean ok = NextEditCommandExecutor.dispatchExtra(panels, ticket, authority, extra);
+                            update(extra.name() + " accepted=" + ok);
+                            return ok;
+                        }
+                        public void openClipboard() { open("clipboard"); }
+                        public void dismiss() { closePanel(); }
+                    }, KeyboardSettings.defaults()).create(skin);
+        }
+        if (view == null) { update("panel denied"); return; }
+        panel.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        view.post(() -> update("rendered=" + view.getWidth() + "x" + view.getHeight()
+                + " density=" + skin.getResources().getDisplayMetrics().density));
+    }
+
+    private void closePanel() {
+        panels.close(); panel.removeAllViews(); update("closed");
+    }
+
+    private void require(String label, boolean result) {
+        android.util.Log.i("DPanelQA", "PROBE " + label + " " + (result ? "PASS" : "FAIL"));
+    }
+
+    private boolean exec(NextPanelSession.Command command) {
+        return NextEditCommandExecutor.dispatch(panels, ticket, authority, command, null, null);
+    }
+
+    private void probe() {
+        String glyph = "👩🏽‍💻";
+        editor.setText("a" + glyph + "z");
+        editor.setSelection(1 + glyph.length());
+        require("grapheme_left", exec(NextPanelSession.Command.MOVE_LEFT) && editor.getSelectionStart() == 1);
+        require("grapheme_select_right", exec(NextPanelSession.Command.SELECT_RIGHT)
+                && editor.getSelectionStart() == 1 && editor.getSelectionEnd() == 1 + glyph.length());
+        require("copy_selection", exec(NextPanelSession.Command.COPY));
+        require("cut_selection", exec(NextPanelSession.Command.CUT) && editor.getText().toString().equals("az"));
+        require("paste_selection", exec(NextPanelSession.Command.PASTE)
+                && editor.getText().toString().equals("a" + glyph + "z"));
+        editor.setText("alpha beta\nsecond line");
+        editor.setSelection(10);
+        require("word_left", exec(NextPanelSession.Command.WORD_LEFT) && editor.getSelectionStart() == 6);
+        editor.setSelection(13);
+        require("line_start", exec(NextPanelSession.Command.LINE_START) && editor.getSelectionStart() == 11);
+        require("line_end", exec(NextPanelSession.Command.LINE_END) && editor.getSelectionStart() == editor.length());
+        editor.setText("");
+        require("empty_move", exec(NextPanelSession.Command.MOVE_LEFT) && editor.getSelectionStart() == 0);
+        require("clipboard_insert", NextEditCommandExecutor.dispatchClipboardText(panels, ticket, authority, "fixture")
+                && editor.getText().toString().equals("fixture"));
+        NextPanelSession.Ticket old = ticket;
+        panels.close();
+        require("closed_ticket", !NextEditCommandExecutor.dispatch(panels, old, authority, NextPanelSession.Command.COPY, null, null));
+        NextEditorSession password = new NextEditorSession(NextEditorSession.Policy.from(EditorInputPolicy.DEFAULT,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0, false, true));
+        require("password_denied", panels.open(NextPanelSession.Panel.EDIT, password) == null);
+        NextEditorSession remote = new NextEditorSession(NextEditorSession.Policy.from(EditorInputPolicy.DEFAULT,
+                InputType.TYPE_CLASS_TEXT, 0, true, true));
+        require("remote_denied", panels.open(NextPanelSession.Panel.EMOJI, remote) == null);
+        editor.setText(SAMPLE);
+        editor.setSelection(editor.length());
+        open("edit");
+        update("probe complete; see DPanelQA");
+    }
+
+    @Override protected void onDestroy() {
+        dead = true; panels.close(); if (session != null) session.close(); background.shutdownNow();
+        super.onDestroy();
+    }
+}

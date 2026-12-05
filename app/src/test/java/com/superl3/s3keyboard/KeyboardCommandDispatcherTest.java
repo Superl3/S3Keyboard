@@ -62,6 +62,21 @@ public final class KeyboardCommandDispatcherTest {
         assertEquals(0, target.calls.size());
     }
 
+    @Test
+    public void nextTraceUsesRealDispatcherWithoutClaimingCommit() {
+        RecordingTarget target = new RecordingTarget();
+        NextInputTrace trace = new NextInputTrace();
+        trace.start(NextEditorSessionTest.normal(), true);
+        long sequence = trace.begin(3, 1);
+        trace.record(sequence, 3, NextInputTrace.Stage.RESOLVED, 2);
+        long[] clock = {3};
+        trace.dispatch(KeyboardCommands.CMD_SPACE, target, sequence, 3, () -> clock[0]++);
+        assertEquals("space", target.calls.get(0));
+        assertEquals(4, trace.snapshot().size());
+        assertEquals(NextInputTrace.Stage.DISPATCH_START, trace.snapshot().get(2).stage);
+        assertEquals(NextInputTrace.Stage.DISPATCH_END, trace.snapshot().get(3).stage);
+    }
+
     private static final class RecordingTarget extends KeyboardCommandDispatcher.Target {
         final List<String> calls = new ArrayList<>();
 

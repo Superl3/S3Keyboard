@@ -18,6 +18,8 @@ final class RepeatController implements Runnable {
     private String activeValue;
     private int intervalMs;
     private boolean hasFired;
+    private Object emissionOwner;
+    private long generation;
 
     RepeatController(View host, Consumer<String> callback) {
         this.scheduler = new ViewScheduler(host);
@@ -33,12 +35,13 @@ final class RepeatController implements Runnable {
     public void run() {
         String value = activeValue;
         Object owner = activeOwner;
+        long startedGeneration = generation;
         if (value == null) {
             return;
         }
         hasFired = true;
-        callback.accept(value);
-        if (activeValue != null && activeOwner == owner) {
+        emit(owner, value);
+        if (activeValue != null && activeOwner == owner && generation == startedGeneration) {
             scheduler.postDelayed(this, intervalMs);
         }
     }
@@ -57,10 +60,11 @@ final class RepeatController implements Runnable {
         activeOwner = normalizedOwner;
         activeValue = value;
         this.intervalMs = intervalMs;
+        long startedGeneration = generation;
         if (fireImmediately) {
             hasFired = true;
-            callback.accept(value);
-            if (activeValue == null || activeOwner != normalizedOwner) {
+            emit(normalizedOwner, value);
+            if (activeValue == null || activeOwner != normalizedOwner || generation != startedGeneration) {
                 return;
             }
         }
@@ -68,6 +72,7 @@ final class RepeatController implements Runnable {
     }
 
     void stop() {
+        generation++;
         activeOwner = null;
         activeValue = null;
         hasFired = false;
@@ -79,6 +84,22 @@ final class RepeatController implements Runnable {
         if (activeOwner == normalizedOwner) {
             stop();
         }
+    }
+
+    private void emit(Object owner, String value) {
+        Object previous = emissionOwner;
+        emissionOwner = owner;
+        try {
+            callback.accept(value);
+        } finally {
+            emissionOwner = previous;
+        }
+    }
+
+    Object takeEmissionOwner() {
+        Object owner = emissionOwner;
+        emissionOwner = null;
+        return owner;
     }
 
     boolean isRepeating() {

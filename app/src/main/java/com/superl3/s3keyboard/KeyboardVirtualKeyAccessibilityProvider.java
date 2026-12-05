@@ -17,6 +17,7 @@ import java.util.Locale;
 final class KeyboardVirtualKeyAccessibilityProvider extends AccessibilityNodeProvider {
     interface Host {
         List<HangulKeyboardView.KeySlot> accessibilityKeySlots();
+        default GestureKey accessibilityPresentationKey(GestureKey key) { return key; }
 
         KeyboardSettings accessibilitySettings();
 
@@ -68,7 +69,7 @@ final class KeyboardVirtualKeyAccessibilityProvider extends AccessibilityNodePro
         List<AccessibilityNodeInfo> matches = new ArrayList<>();
         List<HangulKeyboardView.KeySlot> slots = keySlots();
         for (int i = 0; i < slots.size(); i++) {
-            String label = KeyboardKeyAccessibilityLabel.describe(view.getContext(), slots.get(i).key);
+            String label = KeyboardKeyAccessibilityLabel.describe(view.getContext(), host.accessibilityPresentationKey(slots.get(i).key));
             if (label.toLowerCase(Locale.ROOT).contains(needle)) {
                 matches.add(createKeyNodeInfo(FIRST_KEY_ID + i, slots.get(i)));
             }
@@ -143,7 +144,8 @@ final class KeyboardVirtualKeyAccessibilityProvider extends AccessibilityNodePro
         info.setParent(view);
         info.setClassName("android.inputmethodservice.Keyboard$Key");
         info.setPackageName(view.getContext().getPackageName());
-        String description = KeyboardKeyAccessibilityLabel.describe(view.getContext(), keySlot.key);
+        GestureKey presentation = host.accessibilityPresentationKey(keySlot.key);
+        String description = KeyboardKeyAccessibilityLabel.describe(view.getContext(), presentation);
         info.setContentDescription(description);
         info.setText(description);
         info.setEnabled(view.isEnabled());
@@ -158,27 +160,27 @@ final class KeyboardVirtualKeyAccessibilityProvider extends AccessibilityNodePro
                 : AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
         addGestureAction(
                 info,
-                keySlot.key,
+                presentation,
                 GestureAction.UP,
                 R.id.keyboard_accessibility_swipe_up);
         addGestureAction(
                 info,
-                keySlot.key,
+                presentation,
                 GestureAction.DOWN,
                 R.id.keyboard_accessibility_swipe_down);
         addGestureAction(
                 info,
-                keySlot.key,
+                presentation,
                 GestureAction.LEFT,
                 R.id.keyboard_accessibility_swipe_left);
         addGestureAction(
                 info,
-                keySlot.key,
+                presentation,
                 GestureAction.RIGHT,
                 R.id.keyboard_accessibility_swipe_right);
         boolean hasLongPress = addGestureAction(
                 info,
-                keySlot.key,
+                presentation,
                 GestureAction.LONG_PRESS,
                 AccessibilityNodeInfo.ACTION_LONG_CLICK);
         info.setLongClickable(hasLongPress);
@@ -316,7 +318,7 @@ final class KeyboardVirtualKeyAccessibilityProvider extends AccessibilityNodePro
         event.setClassName("android.inputmethodservice.Keyboard$Key");
         event.setSource(view, virtualViewId);
         event.setEnabled(view.isEnabled());
-        event.getText().add(KeyboardKeyAccessibilityLabel.describe(view.getContext(), keySlot.key));
+        event.getText().add(KeyboardKeyAccessibilityLabel.describe(view.getContext(), host.accessibilityPresentationKey(keySlot.key)));
         view.getParent().requestSendAccessibilityEvent(view, event);
     }
 }

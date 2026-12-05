@@ -65,6 +65,9 @@ final class KeyboardCommands {
     static final String CMD_REMOTE_F10 = "__remote_f10__";
     static final String CMD_REMOTE_F11 = "__remote_f11__";
     static final String CMD_REMOTE_F12 = "__remote_f12__";
+    static final String CMD_NEXT_WORD = "__next_word__";
+    static final String CMD_NEXT_SENTENCE = "__next_sentence__";
+    static final String CMD_NEXT_RESTORE = "__next_restore__";
     static final String CMD_NOOP = "__noop__";
 
     private KeyboardCommands() {

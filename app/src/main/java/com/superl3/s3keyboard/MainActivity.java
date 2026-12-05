@@ -201,6 +201,10 @@ public final class MainActivity extends Activity {
                 this::saveSettings,
                 this::syncControls);
         inputFeelSettingsController.addTo(inputSection);
+        SettingsRowBuilder.buttonRow(this, inputSection, R.string.newswipe_key_title, 12,
+                view -> startActivity(new Intent(this, NextCustomKeyEditorActivity.class)));
+        SettingsRowBuilder.buttonRow(this, inputSection, R.string.next_runtime_personalization, 8,
+                view -> startActivity(new Intent(this, NextPersonalizationActivity.class)));
 
         LinearLayout displaySection = addWizardStep(
                 R.string.settings_display_section,
