@@ -1,0 +1,2 @@
+*.java text eol=lf
+web-theme-builder/theme-*.generated.js text eol=lf

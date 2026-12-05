@@ -323,3 +323,9 @@ Release signing is the only build blocker: `scripts\build-release.ps1` reaches `
 - The user's remaining visible "address bar" could not be visually reproduced in this session because the physical phone remained locked. Window/input state showed Samsung Internet (`com.sec.android.app.sbrowser`) as the focused app, so host-app bottom address chrome is a plausible source, but this is not yet claimed as proven. Capture the unlocked exact problem screen before attempting any host-app-specific workaround.
 - Focused `ProductionReadinessConfigTest` PASS. Canonical `scripts/check.ps1` PASS: theme validation 0 warnings, KeyboardSettings audit 70 fields/0 unused, full debug unit tests, lint, and assembleDebug all succeeded (`BUILD SUCCESSFUL in 1m 8s`).
 - Installable APK refreshed at `dist\mimic-keyboard-debug.apk` and installed successfully on SM-S937N as version 3 / 0.1.1.
+
+## NewSwipe Next N0 common baseline - 2026-12-05
+
+- Separate integration branch `integration/newswipe-next`; do not merge into main or modify the existing XR PR.
+- Read `docs/newswipe-next/00-BASELINE.md`, `01-CONTRACT.md`, `02-OWNERSHIP.md`, `03-TEST-MATRIX.md`, and `N0-FINAL.md` before parallel work. Resolve the N0 freeze tag `newswipe-next-n0-base` and use its exact commit, not the moving integration HEAD.
+- App default version 4 / 0.2.0; A-F version ranges and exclusive file ownership are in the ownership document. M owns shared wiring and physical-device validation. N0 contracts are inactive in ordinary input until M wires them.
