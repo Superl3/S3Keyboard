@@ -8,7 +8,7 @@ import android.view.inputmethod.SurroundingText;
 
 /** Main-thread, bounded editor access for explicit correction; never retains a connection. */
 final class NextCorrectionEditor {
-    private static final int HALF = 192;
+    private static final int HALF = 160;
     private NextCorrectionEditor() {}
 
     static NextEditorSession.Snapshot capture(NextEditorSession session, InputConnection connection) {
@@ -50,12 +50,52 @@ final class NextCorrectionEditor {
                 || (end < input.text.length() && wordChar(input.text.charAt(end)))
                 || (end == input.text.length() && end - (Math.max(input.selectionStart, input.selectionEnd) - input.offset) >= HALF)) return null;
         for (int i = start; i < end; i++) if (!wordChar(input.text.charAt(i))) return null;
-        if (!KoreanTypoModel.korean(input.text.substring(start, end))) return null;
+        String original = input.text.substring(start, end);
+        if (!KoreanTypoModel.korean(original) && !NextSentenceCorrection.englishWord(original)) return null;
         return new KoreanCorrectionContract.Request(input, input.offset + start, input.offset + end);
     }
 
     private static boolean wordChar(char ch) {
-        return Character.isLetter(ch) || Character.getType(ch) == Character.NON_SPACING_MARK;
+        return Character.isLetterOrDigit(ch) || ch == '_' || ch == '\'' || ch == '\u2019'
+                || Character.getType(ch) == Character.NON_SPACING_MARK
+                || Character.getType(ch) == Character.COMBINING_SPACING_MARK;
+    }
+
+    static KoreanCorrectionContract.Request sentence(NextEditorSession.Snapshot input) {
+        if (input == null || !input.token.isCurrent()) return null;
+        int start = Math.min(input.selectionStart, input.selectionEnd) - input.offset;
+        int end = Math.max(input.selectionStart, input.selectionEnd) - input.offset;
+        if (start == end) {
+            // At a sentence boundary, prefer the sentence just entered.
+            int cursor = end;
+            while (cursor > 0 && Character.isWhitespace(input.text.charAt(cursor - 1))
+                    && !sentenceBoundary(input.text, cursor - 1)) cursor--;
+            if (cursor > 0 && sentenceBoundary(input.text, cursor - 1)) {
+                end = cursor;
+                start = cursor - 1;
+            } else {
+                start = cursor;
+                while (end < input.text.length() && !sentenceBoundary(input.text, end)) end++;
+                if (end < input.text.length()) end++;
+            }
+            while (start > 0 && !sentenceBoundary(input.text, start - 1)) start--;
+            while (start < end && Character.isWhitespace(input.text.charAt(start))) start++;
+        }
+        if (start == end || end - start > NextSentenceCorrection.MAX_SENTENCE
+                || (start == 0 && input.offset != 0)
+                || (start > 0 && wordChar(input.text.charAt(start - 1)) && wordChar(input.text.charAt(start)))
+                || (end < input.text.length() && wordChar(input.text.charAt(end - 1)) && wordChar(input.text.charAt(end)))
+                || (end == input.text.length() && end - (Math.max(input.selectionStart, input.selectionEnd) - input.offset) >= HALF)
+                || !input.contains(input.offset + start, input.offset + end)) return null;
+        return new KoreanCorrectionContract.Request(input, input.offset + start, input.offset + end);
+    }
+
+    private static boolean sentenceBoundary(String text, int index) {
+        char ch = text.charAt(index);
+        if (ch == '.' && index > 0 && index + 1 < text.length()
+                && wordChar(text.charAt(index - 1)) && wordChar(text.charAt(index + 1))) return false;
+        return ch == '\n' || ch == '\r' || ch == '.' || ch == '!' || ch == '?'
+                || ch == '\u3002' || ch == '\uff01' || ch == '\uff1f';
     }
 
     static boolean sameWindow(NextEditorSession.Snapshot expected, NextEditorSession.Snapshot live) {
@@ -70,13 +110,28 @@ final class NextCorrectionEditor {
                 live.offset, live.selectionStart, live.selectionEnd);
     }
 
-    /** No retry after an editor rejects or throws; a partially accepted operation is not called a success. */
-    static boolean replace(InputConnection connection, int start, int end, String value) {
-        if (connection == null || start < 0 || end < start || value == null) return false;
+    static boolean selectedRangeMatches(KoreanCorrectionContract.Request request, NextEditorSession.Snapshot live) {
+        if (request == null || live == null || live.selectionStart != request.start
+                || live.selectionEnd != request.end || !live.contains(request.start, request.end)
+                || !request.original().equals(live.range(request.start, request.end))) return false;
+        NextEditorSession.Snapshot before = request.input;
+        int from = Math.max(before.offset, live.offset);
+        int to = Math.min(before.offset + before.text.length(), live.offset + live.text.length());
+        return from <= request.start && to >= request.end && before.text.regionMatches(from - before.offset,
+                live.text, from - live.offset, to - from);
+    }
+
+    /** Confirm selection in the actual editor before committing; never fall back to deleting text. */
+    static boolean replace(NextEditorSession session, InputConnection connection,
+                           KoreanCorrectionContract.Request request, String value) {
+        if (connection == null || request == null || value == null || !request.input.token.isCurrent()
+                || !sameWindow(request.input, capture(session, connection))) return false;
         boolean batch = false;
         try {
             batch = connection.beginBatchEdit();
-            return connection.setSelection(start, end) && connection.commitText(value, 1);
+            if (!connection.setSelection(request.start, request.end)) return false;
+            if (!selectedRangeMatches(request, capture(session, connection))) return false;
+            return request.input.token.isCurrent() && connection.commitText(value, 1);
         } catch (RuntimeException rejected) {
             return false;
         } finally {
@@ -111,10 +166,12 @@ final class NextCorrectionEditor {
             this.owner = owner; this.request = request; this.replacement = replacement; this.verified = verified;
         }
         boolean restore(NextEditorSession session, InputConnection connection) {
-            if (session != owner || !session.isOpen() || !sameWindow(verified, capture(session, connection)))
-                return false;
-            if (!replace(connection, request.start, request.start + replacement.length(), request.original()))
-                return false;
+            if (session != owner || !session.isOpen()) return false;
+            NextEditorSession.Snapshot live = capture(session, connection);
+            if (!sameWindow(verified, live)) return false;
+            KoreanCorrectionContract.Request restore = new KoreanCorrectionContract.Request(
+                    live, request.start, request.start + replacement.length());
+            if (!replace(session, connection, restore, request.original())) return false;
             try {
                 return connection.setSelection(request.input.selectionStart, request.input.selectionEnd)
                         && sameWindow(request.input, capture(session, connection));

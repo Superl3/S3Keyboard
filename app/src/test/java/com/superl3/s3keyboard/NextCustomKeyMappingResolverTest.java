@@ -146,6 +146,8 @@ public final class NextCustomKeyMappingResolverTest {
         assertEquals(KeyboardCommands.CMD_ENTER, resolve(c,k,GestureAction.TAP,o,NextEditorSessionTest.normal()));
         assertEquals(KeyboardCommands.CMD_NEXT_WORD, resolve(c,k,GestureAction.UP,o,NextEditorSessionTest.normal()));
         assertEquals(KeyboardCommandRoute.NEXT_WORD, KeyboardCommandRouter.route(KeyboardCommands.CMD_NEXT_WORD));
+        assertEquals(KeyboardCommands.CMD_NEXT_SENTENCE, resolve(c,k,GestureAction.RIGHT,o,NextEditorSessionTest.normal()));
+        assertEquals(KeyboardCommands.CMD_NEXT_RESTORE, resolve(c,k,GestureAction.LEFT,o,NextEditorSessionTest.normal()));
         NextEditorSession restricted = NextEditorSessionTest.session(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,0,false,true);
         assertEquals(k.valueFor(GestureAction.UP), resolve(c,k,GestureAction.UP,o,restricted));
@@ -225,8 +227,12 @@ public final class NextCustomKeyMappingResolverTest {
     }
 
     @Test public void allowlistedActionsOnlyAndMalformedLiteralRejected() {
-        assertFalse(NextCustomKeyMappingResolver.Action.SENTENCE.available());
-        assertThrows(IllegalArgumentException.class, () -> NextCustomKeyMappingResolver.Action.SENTENCE.binding());
+        assertTrue(NextCustomKeyMappingResolver.Action.SENTENCE.available());
+        assertTrue(NextCustomKeyMappingResolver.Action.RESTORE_ORIGINAL.available());
+        assertEquals(KeyboardCommandRoute.NEXT_SENTENCE, KeyboardCommandRouter.route(
+                NextCustomKeyMappingResolver.Action.SENTENCE.binding().value));
+        assertEquals(KeyboardCommandRoute.NEXT_RESTORE, KeyboardCommandRouter.route(
+                NextCustomKeyMappingResolver.Action.RESTORE_ORIGINAL.binding().value));
         assertFalse(NextCustomKeyMappingResolver.safeValue(NextKeyMapping.Binding.value("\uD800")));
         assertFalse(NextCustomKeyMappingResolver.safeValue(NextKeyMapping.Binding.value("x\u202E")));
         assertTrue(NextCustomKeyMappingResolver.safeValue(NextKeyMapping.Binding.value("x\uD83D\uDE00")));

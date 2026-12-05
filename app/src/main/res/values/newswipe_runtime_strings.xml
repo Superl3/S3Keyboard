@@ -5,7 +5,9 @@
     <string name="next_runtime_emoji">이모지</string>
     <string name="next_runtime_cancel">취소</string>
     <string name="next_runtime_loading">준비 중…</string>
-    <string name="next_runtime_no_word">교정할 한글 단어가 없습니다.</string>
+    <string name="next_runtime_no_word">교정할 한글 또는 영문 단어가 없습니다.</string>
+    <string name="next_runtime_sentence">문장 교정</string>
+    <string name="next_runtime_no_sentence">교정할 문장이 없거나 범위가 너무 깁니다.</string>
     <string name="next_runtime_no_candidate">교정 후보가 없습니다.</string>
     <string name="next_runtime_stale">입력 범위가 바뀌었거나 편집 결과를 확인할 수 없습니다.</string>
     <string name="next_runtime_unavailable">기능을 사용할 수 없습니다.</string>

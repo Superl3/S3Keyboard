@@ -150,11 +150,22 @@ final class KoreanCorrectionEngine implements KoreanCorrectionContract.Engine, A
     /** Latest-only queue. Completion runs on worker, M must recheck token/live editor on main. */
     synchronized long submit(KoreanCorrectionContract.Request request,NextLearningContract.Snapshot learning,
                              Completion completion) {
+        return submit(request,learning,false,completion);
+    }
+
+    synchronized long submit(KoreanCorrectionContract.Request request,NextLearningContract.Snapshot learning,
+                             boolean sentence,Completion completion) {
         if(closed)throw new IllegalStateException("closed");
         cancel();
         final long g=generation;
         pending=new FutureTask<>(()->{
-            KoreanCorrectionContract.Result result=suggest(request,learning);
+            KoreanCorrectionContract.Result result;
+            try {
+                result=sentence?NextSentenceCorrection.suggest(this,request,learning)
+                        :NextSentenceCorrection.word(this,request,learning);
+            } catch(RuntimeException unavailable) {
+                result=empty(request);
+            }
             if(g==generation&&!cancelled(request))completion.complete(g,result);
             return null;
         });

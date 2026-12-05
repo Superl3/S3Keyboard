@@ -222,7 +222,9 @@ public final class HangulKeyboardView extends View
         if (binding.kind == NextKeyMapping.Kind.VALUE) {
             NextCustomKeyMappingResolver.Action mapped = NextCustomKeyMappingResolver.Action.forWire(binding.value);
             if ((mapped == NextCustomKeyMappingResolver.Action.CURRENT_WORD
-                    || mapped == NextCustomKeyMappingResolver.Action.CORRECT_EXISTING)
+                    || mapped == NextCustomKeyMappingResolver.Action.CORRECT_EXISTING
+                    || mapped == NextCustomKeyMappingResolver.Action.SENTENCE
+                    || mapped == NextCustomKeyMappingResolver.Action.RESTORE_ORIGINAL)
                     && !nextKeySession.policy.correction) return NextKeyMapping.Binding.INHERIT;
             if ((mapped == NextCustomKeyMappingResolver.Action.EDIT || mapped == NextCustomKeyMappingResolver.Action.EMOJI)
                     && !nextKeySession.policy.panels) return NextKeyMapping.Binding.INHERIT;

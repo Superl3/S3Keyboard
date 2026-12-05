@@ -23,6 +23,12 @@ final class KeyboardCommandDispatcher {
             case ENTER:
                 target.enter();
                 return;
+            case NEXT_SENTENCE:
+                target.nextSentence();
+                return;
+            case NEXT_RESTORE:
+                target.nextRestore();
+                return;
             case NEXT_WORD:
                 target.nextWord();
                 return;
@@ -116,6 +122,10 @@ final class KeyboardCommandDispatcher {
         abstract void correctText();
 
         void nextWord() {}
+
+        void nextSentence() {}
+
+        void nextRestore() {}
 
         void nextPanel(NextPanelSession.Command command) {}
 

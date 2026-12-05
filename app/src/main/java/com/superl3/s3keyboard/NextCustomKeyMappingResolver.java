@@ -28,8 +28,8 @@ final class NextCustomKeyMappingResolver {
         EDIT(NextPanelSession.Command.OPEN_EDIT.wireId(), "Text editing panel"),
         EMOJI(NextPanelSession.Command.OPEN_EMOJI.wireId(), "Emoji panel"),
         CURRENT_WORD(KeyboardCommands.CMD_NEXT_WORD, "Correct current word"),
-        SENTENCE(null, "Correct sentence (requires integration)"),
-        RESTORE_ORIGINAL(null, "Restore original (requires integration)"),
+        SENTENCE(KeyboardCommands.CMD_NEXT_SENTENCE, "Correct sentence"),
+        RESTORE_ORIGINAL(KeyboardCommands.CMD_NEXT_RESTORE, "Restore original"),
         UP(null, "Cursor up (use editing panel)"),
         DOWN(null, "Cursor down (use editing panel)");
 
@@ -130,7 +130,8 @@ final class NextCustomKeyMappingResolver {
             Action action = Action.forWire(binding.value);
             if ((action == Action.EDIT || action == Action.EMOJI) && !session.policy.panels)
                 return key.valueFor(gesture);
-            if ((action == Action.CORRECT_EXISTING || action == Action.CURRENT_WORD) && !session.policy.correction)
+            if ((action == Action.CORRECT_EXISTING || action == Action.CURRENT_WORD
+                    || action == Action.SENTENCE || action == Action.RESTORE_ORIGINAL) && !session.policy.correction)
                 return key.valueFor(gesture);
             return binding.value;
         }
@@ -182,8 +183,11 @@ final class NextCustomKeyMappingResolver {
             GestureKey key, EnterPreset preset) {
         if (!KeyboardCommands.CMD_ENTER.equals(key.tap)) throw new IllegalArgumentException("Not Enter");
         NextKeyMapping.Overrides next = resetKey(source, catalog.idOf(key, false));
-        if (preset == EnterPreset.CORRECTION_SHORTCUT)
-            return set(next, catalog, key, false, GestureAction.UP, Action.CURRENT_WORD.binding());
+        if (preset == EnterPreset.CORRECTION_SHORTCUT) {
+            next = set(next, catalog, key, false, GestureAction.UP, Action.CURRENT_WORD.binding());
+            next = set(next, catalog, key, false, GestureAction.RIGHT, Action.SENTENCE.binding());
+            return set(next, catalog, key, false, GestureAction.LEFT, Action.RESTORE_ORIGINAL.binding());
+        }
         if (preset == EnterPreset.EDITING_SHORTCUT)
             return set(next, catalog, key, false, GestureAction.UP, Action.EDIT.binding());
         return next;

@@ -19,6 +19,10 @@ final class KeyboardCommandRouter {
                 return KeyboardCommandRoute.SPACE;
             case KeyboardCommands.CMD_ENTER:
                 return KeyboardCommandRoute.ENTER;
+            case KeyboardCommands.CMD_NEXT_SENTENCE:
+                return KeyboardCommandRoute.NEXT_SENTENCE;
+            case KeyboardCommands.CMD_NEXT_RESTORE:
+                return KeyboardCommandRoute.NEXT_RESTORE;
             case KeyboardCommands.CMD_NEXT_WORD:
                 return KeyboardCommandRoute.NEXT_WORD;
             case KeyboardCommands.CMD_CORRECT_TEXT:
