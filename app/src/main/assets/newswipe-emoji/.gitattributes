@@ -1,0 +1,4 @@
+catalog.tsv text eol=lf
+SOURCES.txt text eol=lf
+UNICODE-LICENSE.txt -text
+generate.py text eol=lf

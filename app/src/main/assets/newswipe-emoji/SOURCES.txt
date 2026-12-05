@@ -1,0 +1,10 @@
+Unicode Emoji 16.0 test data: Copyright 2024 Unicode, Inc.; Unicode-3.0.
+CLDR release-46 tag: 5cb9bb78b8beba93aaffbd8b84073ea3b21faf46; Unicode-3.0.
+One absent Korean annotation (Sark flag) uses the official English name.
+7d491f1782480d50ee953d3943e8a65eacaa4394b41af9e9f89c9be418256ade  https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotations/en.xml
+461d1578079c5ebc947e506df6b5a55c93f006160e8dff3f05dcf917ce081604  https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotationsDerived/en.xml
+980d0553497008997e1dc830893d738364131a6e4255ad7f016ee2a8418e9c72  https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotations/ko.xml
+77ed67a9e0f53a2656e318775c96318ea52b35da9e9a5cadbcd9d20719721303  https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/annotationsDerived/ko.xml
+24f0c534e86cf142e2496953e8f0e46a3e702392911eddcd29c6cced85139697  https://www.unicode.org/Public/emoji/16.0/emoji-test.txt
+743308f92225393665b0722b73418b4d4061fd2163e8e9c38b3368904acf19d6  https://raw.githubusercontent.com/unicode-org/cldr/release-46/LICENSE
+34ed53687adb1bed5423240fd394b8944a7dba84ebc0f09e1c54ca74bf78b56d  catalog.tsv (3781 sequences, 1346543 bytes)
